@@ -24,11 +24,15 @@
 - **Locked Fields & Versioned Assignments:** `applyClientOverrides` enforces `manufacturerLocked` protections when creating `FormAssignmentVersion`s (`/api/institutions/[institutionId]/form-assignments`, `/admin/institutions/[institutionId]/forms`).
 - **Answer Validator:** `validateFormAnswers` validates respondent answers against frozen `effectiveFields`.
 
-### Slice 4 — Submission Links, QR Codes & Public Portal (Code Complete; Migration Pending Docker)
+### Slice 4 & 4a — Submission Links, QR Codes, Stored Submissions & Public Portal (Code Complete; Migration Pending Docker)
+- **Dual-Mode Student Intake & Bulk Unique Links:**
+  - *Mode 1 (Contact CSV/XLSX):* Upload student name + phone/email (`POST /api/institutions/[institutionId]/submission-links/bulk`, multipart) to create/match canonical students and generate unique SHA-256-hashed `INDIVIDUAL` links exported once as CSV.
+  - *Mode 2 (Existing Full Roster):* Generate unique prefilled `INDIVIDUAL` links for all roster students without an active link (`POST .../submission-links/bulk`, JSON).
 - **Token-Secured Links & QR Codes:** Create `INDIVIDUAL` (prefilled, default cap `1`) and `GROUP` (new-student registration, default cap `500`) links storing only SHA-256 `tokenHash`; raw URL and QR SVG returned once on creation (`/api/institutions/[institutionId]/submission-links`, `/admin/institutions/[institutionId]/links`).
 - **Lifecycle Enforcement:** `evaluateSubmissionLinkEligibility` blocks `REVOKED`, `EXPIRED`, and `EXHAUSTED` links (`410`/`409`) and explicit revocation API (`/api/institutions/[institutionId]/submission-links/[linkId]/revoke`) writes `AuditLog`.
 - **Mobile-First Public Portal:** `/submit/[token]` loads frozen `effectiveFields`, prefills only the bound student on `INDIVIDUAL` links (empty on `GROUP`), validates answers via `validateFormAnswers`, shows a review-before-submit screen, and transactionally records `Submission` + immutable `SubmissionRevision` #1 tied to exact `templateVersionId` and `assignmentVersionId`.
-- **Private Photo Storage & Serving:** Magic-byte validation (JPEG/PNG/WebP, max 5 MB), private filesystem adapter (`./storage/private`, outside `public/`), and authorized streaming at `/api/institutions/[institutionId]/media/[mediaId]` with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`.
+- **Stored Submissions Viewer:** Scoped list/detail APIs (`/api/institutions/[institutionId]/submissions{,/[submissionId]}`) and admin UI (`/admin/institutions/[institutionId]/submissions`) displaying immutable revision answers, version tags, and authorized private photo previews.
+- **Private Photo Storage & Serving:** Magic-byte validation (JPEG/PNG/WebP, **max 2 MB** client + server), private filesystem adapter (`./storage/private`, outside `public/`), and authorized streaming at `/api/institutions/[institutionId]/media/[mediaId]` with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`.
 
 ## Planned Capability Roadmap
 - **Slice 5 (Release 2c — Next):** Submission revisions, correction requests, linking unassociated `GROUP` submissions to canonical students, school review & approval.

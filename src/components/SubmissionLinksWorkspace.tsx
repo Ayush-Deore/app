@@ -50,6 +50,14 @@ export function SubmissionLinksWorkspace({
   const [maxSubmissions, setMaxSubmissions] = useState(500);
   const [createdPreview, setCreatedPreview] =
     useState<CreatedLinkPreview | null>(null);
+  const [contactFile, setContactFile] = useState<File | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkSummary, setBulkSummary] = useState<{
+    createdCount: number;
+    invalidCount: number;
+    linksCsv: string;
+    mode: string;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -123,6 +131,96 @@ export function SubmissionLinksWorkspace({
     }
     setNotice("Submission link revoked.");
     await loadLinks();
+  }
+
+  function downloadLinksCsv(csv: string, prefix: string) {
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${prefix}-unique-links.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handleBulkContactCsv(e: FormEvent) {
+    e.preventDefault();
+    if (!contactFile || !assignmentVersionId) return;
+    setError(null);
+    setNotice(null);
+    setBulkSummary(null);
+    setBulkBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", contactFile);
+      fd.append("assignmentVersionId", assignmentVersionId);
+      fd.append("expiresInDays", String(expiresInDays));
+      const res = await fetch(
+        `/api/institutions/${institution.id}/submission-links/bulk`,
+        { method: "POST", body: fd }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Bulk contact link generation failed");
+        return;
+      }
+      setBulkSummary({
+        createdCount: data.createdCount,
+        invalidCount: data.invalidRows?.length ?? 0,
+        linksCsv: data.linksCsv,
+        mode: "CONTACT_CSV",
+      });
+      setNotice(
+        `Generated ${data.createdCount} unique individual links from contact list. Download the CSV now — raw tokens are only shown once.`
+      );
+      await loadLinks();
+    } catch {
+      setError("Network error during bulk generation");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function handleBulkFromRoster() {
+    if (!assignmentVersionId) return;
+    setError(null);
+    setNotice(null);
+    setBulkSummary(null);
+    setBulkBusy(true);
+    try {
+      const res = await fetch(
+        `/api/institutions/${institution.id}/submission-links/bulk`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            assignmentVersionId,
+            expiresInDays,
+          }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Bulk roster link generation failed");
+        return;
+      }
+      setBulkSummary({
+        createdCount: data.createdCount,
+        invalidCount: 0,
+        linksCsv: data.linksCsv,
+        mode: "EXISTING_ROSTER",
+      });
+      setNotice(
+        data.createdCount > 0
+          ? `Generated ${data.createdCount} unique links for roster students without an active link.`
+          : "All current roster students already have an active link for this form version."
+      );
+      await loadLinks();
+    } catch {
+      setError("Network error during bulk roster generation");
+    } finally {
+      setBulkBusy(false);
+    }
   }
 
   function downloadQrSvg(svg: string, fileLabel: string) {
@@ -326,6 +424,104 @@ export function SubmissionLinksWorkspace({
                 </a>
               </div>
             </div>
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Bulk Unique Links (Two Intake Modes)
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Uses the selected Assigned Form Version and Expiry above. Raw URLs
+              are returned once as a downloadable CSV.
+            </p>
+          </div>
+          <Link
+            href={`/admin/institutions/${institution.id}/submissions`}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            View Stored Submissions &rarr;
+          </Link>
+        </div>
+
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <form
+            onSubmit={handleBulkContactCsv}
+            className="space-y-3 rounded-lg border border-slate-200 p-4"
+          >
+            <h3 className="text-sm font-semibold text-slate-900">
+              Mode 1: Names &amp; Contact CSV/XLSX
+            </h3>
+            <p className="text-xs text-slate-600">
+              Upload a lightweight sheet with student name + phone/email to
+              create records and generate one unique link per student.
+            </p>
+            <input
+              type="file"
+              accept=".csv,.xlsx"
+              required
+              onChange={(e) => setContactFile(e.target.files?.[0] ?? null)}
+              className="block w-full text-xs text-slate-700"
+            />
+            <button
+              type="submit"
+              disabled={bulkBusy || !contactFile || !assignmentVersionId}
+              className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              {bulkBusy ? "Generating..." : "Upload Contact List & Generate Links"}
+            </button>
+          </form>
+
+          <div className="space-y-3 rounded-lg border border-slate-200 p-4">
+            <h3 className="text-sm font-semibold text-slate-900">
+              Mode 2: Existing Full School Roster
+            </h3>
+            <p className="text-xs text-slate-600">
+              Already imported a full roster under{" "}
+              <Link
+                href={`/admin/institutions/${institution.id}/students`}
+                className="font-medium text-slate-900 underline"
+              >
+                Students &amp; Imports
+              </Link>
+              ? Generate unique prefilled links for every student without an
+              active link.
+            </p>
+            <button
+              type="button"
+              disabled={bulkBusy || !assignmentVersionId}
+              onClick={() => void handleBulkFromRoster()}
+              className="rounded-md border border-slate-900 px-3 py-1.5 text-xs font-medium text-slate-900 hover:bg-slate-50 disabled:opacity-50"
+            >
+              {bulkBusy ? "Generating..." : "Generate Links for Roster"}
+            </button>
+          </div>
+        </div>
+
+        {bulkSummary && bulkSummary.createdCount > 0 && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs">
+            <span className="text-emerald-900">
+              Created <strong>{bulkSummary.createdCount}</strong> unique links
+              {bulkSummary.invalidCount > 0
+                ? ` (${bulkSummary.invalidCount} rows skipped)`
+                : ""}
+              .
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                downloadLinksCsv(
+                  bulkSummary.linksCsv,
+                  `${institution.code}-${bulkSummary.mode.toLowerCase()}`
+                )
+              }
+              className="rounded bg-emerald-700 px-3 py-1.5 font-medium text-white hover:bg-emerald-800"
+            >
+              Download Unique Links CSV
+            </button>
           </div>
         )}
       </section>

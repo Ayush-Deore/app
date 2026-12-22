@@ -5,6 +5,10 @@ import {
   evaluateSubmissionLinkEligibility,
 } from "@/lib/submissions/links";
 import {
+  buildGeneratedLinksCsv,
+  parseContactRowsForLinks,
+} from "@/lib/submissions/bulkLinks";
+import {
   MAX_PHOTO_BYTES,
   MediaValidationError,
   sanitizeOriginalFileName,
@@ -108,7 +112,8 @@ describe("private photo validation", () => {
     );
   });
 
-  it("rejects spoofed content, mismatched MIME, and oversized files", () => {
+  it("rejects spoofed content, mismatched MIME, and files over 2 MB", () => {
+    expect(MAX_PHOTO_BYTES).toBe(2 * 1024 * 1024);
     const fakeJpeg = Buffer.from("not-really-an-image-payload");
     expect(() => validateUploadedPhoto(fakeJpeg, "image/jpeg")).toThrow(
       MediaValidationError
@@ -129,6 +134,55 @@ describe("private photo validation", () => {
     expect(sanitizeOriginalFileName("../../evil/photo (1).jpg")).toBe(
       "photo__1_.jpg"
     );
+  });
+});
+
+describe("bulk contact-CSV unique link helpers (Slice 4a)", () => {
+  it("accepts rows with name + at least one contact and rejects missing contact/name", () => {
+    const result = parseContactRowsForLinks(
+      [
+        {
+          rowNumber: 2,
+          raw: { Name: "Aarav Sharma", Phone: "9999999999", Email: "" },
+        },
+        {
+          rowNumber: 3,
+          raw: { Name: "Diya Patel", Phone: "", Email: "diya@example.com" },
+        },
+        {
+          rowNumber: 4,
+          raw: { Name: "No Contact", Phone: "", Email: "" },
+        },
+        {
+          rowNumber: 5,
+          raw: { Name: "", Phone: "8888888888", Email: "bad-email" },
+        },
+      ],
+      {
+        fullName: "Name",
+        guardianPhone: "Phone",
+        guardianEmail: "Email",
+      }
+    );
+    expect(result.validRows).toHaveLength(2);
+    expect(result.invalidRows).toHaveLength(2);
+  });
+
+  it("builds downloadable generated-links CSV with submit URLs", () => {
+    const csv = buildGeneratedLinksCsv([
+      {
+        studentId: "stu-1",
+        fullName: "Sharma, Aarav",
+        admissionNumber: "ADM-1",
+        contactPhone: "9999999999",
+        contactEmail: "raj@example.com",
+        submitUrl: "http://localhost:3000/submit/tok123",
+        expiresAt: "2027-01-21T00:00:00.000Z",
+      },
+    ]);
+    expect(csv).toContain("student_id,full_name,admission_number,contact_phone,contact_email,submit_url,expires_at");
+    expect(csv).toContain('"Sharma, Aarav"');
+    expect(csv).toContain("http://localhost:3000/submit/tok123");
   });
 });
 

@@ -292,6 +292,12 @@ export function AdminWorkspace({ auth }: { auth: AuthContext }) {
                   >
                     Links &amp; QR
                   </Link>
+                  <Link
+                    href={`/admin/institutions/${inst.id}/submissions`}
+                    className="rounded border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Submissions
+                  </Link>
                 </div>
               </li>
             ))}

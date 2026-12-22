@@ -1,6 +1,6 @@
 import { createHash } from "crypto";
 
-export const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // 5 MB reversible §12 default
+export const MAX_PHOTO_BYTES = 2 * 1024 * 1024; // 2 MB cap (Slice 4a)
 
 export const ALLOWED_IMAGE_MIME_TYPES = [
   "image/jpeg",

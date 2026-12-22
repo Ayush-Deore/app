@@ -71,6 +71,13 @@ export function PublicSubmissionForm({ token }: { token: string }) {
 
   async function handlePhotoUpload(fieldKey: string, file: File | null) {
     if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        [fieldKey]: "Photo exceeds maximum size of 2 MB",
+      }));
+      return;
+    }
     setUploadingField(fieldKey);
     setFieldErrors((prev) => ({ ...prev, [fieldKey]: "" }));
     try {
@@ -355,7 +362,7 @@ export function PublicSubmissionForm({ token }: { token: string }) {
                         className="block w-full text-xs text-slate-700"
                       />
                       <p className="text-xs text-slate-500">
-                        JPEG, PNG, or WebP · Max 5 MB
+                        JPEG, PNG, or WebP · Max 2 MB
                       </p>
                       {uploadingField === field.key && (
                         <p className="text-xs text-slate-600">Uploading...</p>

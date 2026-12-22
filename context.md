@@ -37,16 +37,16 @@
   - Libs: `src/lib/forms/schema.ts` (8 field types, `applyClientOverrides`, `validateFormAnswers`)
   - APIs: `/api/forms/templates`, `/api/forms/templates/[templateId]/versions`, `/api/forms/templates/[templateId]/versions/[versionId]/publish`, `/api/institutions/[institutionId]/form-assignments`
   - UI: `/admin/forms` (`src/components/FormBuilderWorkspace.tsx`), `/admin/institutions/[institutionId]/forms` (`src/components/FormAssignmentWorkspace.tsx`)
-- **Slice 4 (Submission Links / QR / Public Portal / Private Media):**
+- **Slice 4 & 4a (Submission Links / QR / Public Portal / Stored Submissions / Private Media):**
   - Models: `SubmissionLink`, `Submission`, `SubmissionRevision`, `MediaAsset`
-  - Libs: `src/lib/storage/privateStorage.ts`, `src/lib/submissions/{links,media}.ts`
-  - APIs: `/api/institutions/[institutionId]/submission-links`, `/api/institutions/[institutionId]/submission-links/[linkId]/revoke`, `/api/institutions/[institutionId]/media/[mediaId]`, `/api/public/submissions/[token]`, `/api/public/submissions/[token]/media`
-  - UI: `/admin/institutions/[institutionId]/links` (`src/components/SubmissionLinksWorkspace.tsx`), `/submit/[token]` (`src/components/PublicSubmissionForm.tsx`)
+  - Libs: `src/lib/storage/privateStorage.ts`, `src/lib/submissions/{links,bulkLinks,media}.ts` (**2 MB** photo cap)
+  - APIs: `/api/institutions/[institutionId]/submission-links`, `/api/institutions/[institutionId]/submission-links/bulk` (Mode 1 contact CSV/XLSX + Mode 2 existing roster), `/api/institutions/[institutionId]/submission-links/[linkId]/revoke`, `/api/institutions/[institutionId]/submissions`, `/api/institutions/[institutionId]/submissions/[submissionId]`, `/api/institutions/[institutionId]/media/[mediaId]`, `/api/public/submissions/[token]`, `/api/public/submissions/[token]/media`
+  - UI: `/admin/institutions/[institutionId]/links` (`src/components/SubmissionLinksWorkspace.tsx`), `/admin/institutions/[institutionId]/submissions` (`src/components/SubmissionsInboxWorkspace.tsx`), `/submit/[token]` (`src/components/PublicSubmissionForm.tsx`)
 
 ## Verification Baseline
 - `pnpm typecheck` (`tsc --noEmit`): passed
-- `pnpm test` (`vitest run`): 5 files, 24/24 passed (`authorize`, `crypto`, `reconcile`, `schema`, `submissions`)
-- `pnpm lint` (`next lint`): passed (0 errors; 2 `@next/next/no-img-element` warnings on local blob previews in `PublicSubmissionForm.tsx`)
+- `pnpm test` (`vitest run`): 5 files, 26/26 passed (`authorize`, `crypto`, `reconcile`, `schema`, `submissions`)
+- `pnpm lint` (`next lint`): passed (0 errors; 3 `@next/next/no-img-element` warnings on local blob/API previews)
 - `pnpm build` (`next build`): passed (all routes compiled)
 
 ## Known Deferred Gaps
@@ -63,4 +63,5 @@
 - **2026-12-22 (Slice 1):** Scaffolded Next.js/Prisma/Postgres (5433), implemented auth/RBAC/org/admin APIs & UI.
 - **2026-12-22 (Slice 2):** Added Student/Enrollment/Import models, parser/reconciliation engine, student & import APIs/UI, fixed `exceljs` bundling in `next.config.ts`.
 - **2026-12-22 (Slice 3):** Added FormFieldLibrary/FormTemplate/FormTemplateVersion/FormAssignment/FormAssignmentVersion models, lock/validation engine, template/assignment APIs & UIs.
-- **2026-12-22 (Slice 4):** Added `qrcode`, SubmissionLink/Submission/SubmissionRevision/MediaAsset models, private storage adapter, magic-byte photo validation, hashed link lifecycle + QR SVG generation, mobile-first `/submit/[token]` portal, and authorized media streaming. Verified `typecheck`, `test` (24/24), `lint`, and `build`.
+- **2026-12-22 (Slice 4):** Added `qrcode`, SubmissionLink/Submission/SubmissionRevision/MediaAsset models, private storage adapter, magic-byte photo validation, hashed link lifecycle + QR SVG generation, mobile-first `/submit/[token]` portal, and authorized media streaming.
+- **2026-12-22 (Slice 4a):** Capped photo uploads at 2 MB (client + server), added dual-mode bulk unique link generation (Mode 1 contact CSV/XLSX + Mode 2 existing roster -> downloadable CSV), and built the stored-submissions API & `/admin/institutions/[institutionId]/submissions` viewer with private photo previews. Verified `typecheck`, `test` (26/26), `lint`, and `build`.
