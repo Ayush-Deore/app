@@ -1,26 +1,66 @@
 # Project Context (`Layersdeep / Avra`)
 
-> Concise handoff log for the next model session. Keep entries short and factual.
+> Concise handoff log for the next model session. Keep entries short, factual, and complete enough to resume without re-discovery.
 
 ## Current State
-- **Workspace:** `c:\AyushDD\layersdeep\Avra\app` (git initialized; Next.js 15 + TypeScript + Tailwind v4 + Prisma 6 + ExcelJS + Vitest + Zod).
-- **Database:** PostgreSQL 16 via `docker-compose.yml` on `localhost:5433` (`layersdeep_postgres`), migrated (`20261222131634_init_slice_1`, `20261222133214_add_slice_2_registry_imports`) and seeded (`prisma/seed.ts` includes `2026-2027` academic year).
+- **Workspace:** `c:\AyushDD\layersdeep\Avra\app` (git initialized; Next.js 15.5 App Router + TypeScript + Tailwind v4 + Prisma 6.19 + ExcelJS 4.4 + QRCode 1.5 + Vitest 3 + Zod 3 + `pnpm` 10).
+- **PRD Source of Truth:** `Layersdeep_PRD_Gemini_Antigravity.md` (follow §1 agent rules, §12 open decisions, and build one vertical slice at a time).
+- **Database:** PostgreSQL 16 via `docker-compose.yml` mapped to **`localhost:5433`** (`layersdeep_postgres`; port 5433 avoids collision with host Postgres on 5432). Credentials live in `.env` (see `.env.example`).
+  - Applied migrations: `20261222131634_init_slice_1`, `20261222133214_add_slice_2_registry_imports`.
+  - **Pending migration (Docker Desktop stopped during Slices 3–4):** Before DB tests/Slice 5 migration, run:
+    `docker compose up -d` -> `pnpm exec prisma migrate dev --name add_slice_3_4_forms_links_submissions`
 - **Local Launch:** `pnpm dev` -> `http://localhost:3000/login`.
-- **Seeded Synthetic Accounts (password `ChangeMe123!`):**
+- **Seeded Synthetic Accounts (`prisma/seed.ts`, password `ChangeMe123!`):**
   - `owner@layersdeep.local` (`PLATFORM_OWNER`, `GLOBAL` scope)
-  - `admin.a@layersdeep.local` (`INSTITUTION_ADMIN`, `ST_XAVIER_SYNTH`)
+  - `admin.a@layersdeep.local` (`INSTITUTION_ADMIN`, `ST_XAVIER_SYNTH`, academic year `2026-2027`)
 
-## Implemented Architecture
-- **Slice 1 (Auth/Org/RBAC):** `src/lib/auth/{crypto,session,capabilities,authorize}.ts`, `src/lib/audit.ts`, `/api/auth/*`, `/api/orgs/*`, `/api/admins/*`, `/api/audit`, `/login`, `/admin`.
-- **Slice 2 (Registry/Imports):** `src/lib/imports/{parser,reconcile}.ts` (`.csv`/`.xlsx` via `exceljs`, auto-mapping, validation, reconciliation diffing, verified-field conflict detection, error CSV export), `/api/institutions/[institutionId]/students`, `/api/institutions/[institutionId]/imports/{,preview,[batchId]/commit,[batchId]/errors}`, `/admin/institutions/[institutionId]/students` (`StudentImportWorkspace.tsx`).
+## Key Gotchas & Conventions
+- **Windows + pnpm:** Package installs (`pnpm add` / `pnpm install`) must run outside the sandbox (`BypassSandbox: true`). `prisma migrate dev` and `db:seed` connect to `localhost:5433` and also require network access outside the sandbox.
+- **ExcelJS bundling:** `next.config.ts` sets `serverExternalPackages: ["exceljs"]` — do not remove it, or Next.js server bundling breaks `.xlsx` parsing.
+- **Private Storage:** Dev photo storage writes to `./storage/private` (gitignored, outside `public/`) via `src/lib/storage/privateStorage.ts`. Swap with an S3-compatible adapter for production.
+- **Auth & Tenant Security:** Always enforce server-side checks using `requireAuthorizedScope(auth, capability, target, auditContext)` from `src/lib/auth/authorize.ts` (never trust client-provided tenant IDs or hidden UI controls).
+- **Prisma Naming:** Class model is `SchoolClass` (`@@map("classes")`). `Student.admissionNumber` is unique per `[institutionId, admissionNumber]`, not globally.
 
-## Active Slice & Next Step
-- **Completed:** Slice 1 & Slice 2 (Release 1 complete).
-- **Next Slice (Slice 3 — Release 2a):** Versioned form templates, reusable fields, and institution/academic-group form assignments.
+## File Map & Data Model Summary
+- **Slice 1 (Auth / Org / RBAC):**
+  - Models: `User`, `InvitationToken`, `Session`, `LoginEvent`, `Manufacturer`, `Client`, `Institution`, `AcademicYear`, `SchoolClass`, `Division`, `Section`, `AdminMembership`, `AuditLog`
+  - Libs: `src/lib/db.ts`, `src/lib/audit.ts`, `src/lib/http.ts`, `src/lib/auth/{crypto,session,capabilities,authorize}.ts`
+  - APIs: `/api/auth/{login,logout,activate,me}`, `/api/orgs/{clients,institutions}`, `/api/orgs/institutions/[institutionId]/academic`, `/api/admins`, `/api/admins/[userId]/status`, `/api/audit`
+  - UI: `/login`, `/admin` (`src/components/AdminWorkspace.tsx`)
+- **Slice 2 (Student Registry / Imports):**
+  - Models: `Student`, `Enrollment`, `StudentFieldChange`, `ImportProfile`, `ImportBatch`, `ImportRow`
+  - Libs: `src/lib/imports/{parser,reconcile}.ts`
+  - APIs: `/api/institutions/[institutionId]/students`, `/api/institutions/[institutionId]/imports/{,preview,[batchId]/commit,[batchId]/errors}`
+  - UI: `/admin/institutions/[institutionId]/students` (`src/components/StudentImportWorkspace.tsx`)
+- **Slice 3 (Versioned Forms / Assignments):**
+  - Models: `FormFieldLibrary`, `FormTemplate`, `FormTemplateVersion`, `FormAssignment`, `FormAssignmentVersion`
+  - Libs: `src/lib/forms/schema.ts` (8 field types, `applyClientOverrides`, `validateFormAnswers`)
+  - APIs: `/api/forms/templates`, `/api/forms/templates/[templateId]/versions`, `/api/forms/templates/[templateId]/versions/[versionId]/publish`, `/api/institutions/[institutionId]/form-assignments`
+  - UI: `/admin/forms` (`src/components/FormBuilderWorkspace.tsx`), `/admin/institutions/[institutionId]/forms` (`src/components/FormAssignmentWorkspace.tsx`)
+- **Slice 4 (Submission Links / QR / Public Portal / Private Media):**
+  - Models: `SubmissionLink`, `Submission`, `SubmissionRevision`, `MediaAsset`
+  - Libs: `src/lib/storage/privateStorage.ts`, `src/lib/submissions/{links,media}.ts`
+  - APIs: `/api/institutions/[institutionId]/submission-links`, `/api/institutions/[institutionId]/submission-links/[linkId]/revoke`, `/api/institutions/[institutionId]/media/[mediaId]`, `/api/public/submissions/[token]`, `/api/public/submissions/[token]/media`
+  - UI: `/admin/institutions/[institutionId]/links` (`src/components/SubmissionLinksWorkspace.tsx`), `/submit/[token]` (`src/components/PublicSubmissionForm.tsx`)
 
-## Open Decisions (§12)
-- Still open before later slices: photo specs & group link caps (Slice 4), return-to-parent vs. school-only & export layout ownership (Slice 5/6), retention/deletion policy & email/SMS provider.
+## Verification Baseline
+- `pnpm typecheck` (`tsc --noEmit`): passed
+- `pnpm test` (`vitest run`): 5 files, 24/24 passed (`authorize`, `crypto`, `reconcile`, `schema`, `submissions`)
+- `pnpm lint` (`next lint`): passed (0 errors; 2 `@next/next/no-img-element` warnings on local blob previews in `PublicSubmissionForm.tsx`)
+- `pnpm build` (`next build`): passed (all routes compiled)
+
+## Known Deferred Gaps
+- Academic hierarchy UI (API exists at `/api/orgs/institutions/[institutionId]/academic`, not yet wired into `/admin`).
+- Owner TOTP MFA enrollment UI (`User.mfaEnabled` column exists).
+- End-to-end HTTP integration tests and live browser walkthroughs against Postgres not yet added.
+- Production rate limiting for public `GROUP` links (currently cap + expiry + revocation).
+
+## Next Slice & Open Decisions (§12)
+- **Next:** **Slice 5 (Release 2c — PRD §5.3, §6.6, Scenarios #5, #6):** Submission revisions, correction requests (issuing secure resubmission links), linking unassociated `GROUP` submissions to canonical students, and school review/approval state machine (`submitted -> school_review -> correction_requested | school_approved`).
+- **Open §12 Decisions:** Manufacturer return-to-parent vs. school-only (Slice 5/6), client export layout customization (Slice 6), photo crop/background/naming specs, retention/deletion policy, email/SMS provider.
 
 ## Change Log
-- **2026-12-22 (Slice 1):** Scaffolded Next.js/Prisma/Postgres (5433), implemented auth/RBAC/org/admin APIs & UI, migrated & seeded DB.
-- **2026-12-22 (Slice 2):** Installed `exceljs`, added Student/Enrollment/StudentFieldChange/ImportProfile/ImportBatch/ImportRow models, implemented parser/reconciliation engine, student & import APIs, and `/admin/institutions/[institutionId]/students` UI. Verified `typecheck`, `test` (13/13), `lint`, and `build`.
+- **2026-12-22 (Slice 1):** Scaffolded Next.js/Prisma/Postgres (5433), implemented auth/RBAC/org/admin APIs & UI.
+- **2026-12-22 (Slice 2):** Added Student/Enrollment/Import models, parser/reconciliation engine, student & import APIs/UI, fixed `exceljs` bundling in `next.config.ts`.
+- **2026-12-22 (Slice 3):** Added FormFieldLibrary/FormTemplate/FormTemplateVersion/FormAssignment/FormAssignmentVersion models, lock/validation engine, template/assignment APIs & UIs.
+- **2026-12-22 (Slice 4):** Added `qrcode`, SubmissionLink/Submission/SubmissionRevision/MediaAsset models, private storage adapter, magic-byte photo validation, hashed link lifecycle + QR SVG generation, mobile-first `/submit/[token]` portal, and authorized media streaming. Verified `typecheck`, `test` (24/24), `lint`, and `build`.

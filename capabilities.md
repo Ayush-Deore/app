@@ -2,21 +2,35 @@
 
 > Tracks implemented product capabilities, server-side authorization grants, and verified boundaries. Update after each completed slice.
 
-## Implemented Capabilities
-### Slice 1 — Operational Foundation
-- **Authentication & Session Lifecycle:** Password login (`/api/auth/login`), invitation activation & password reset (`/api/auth/activate` with hashed tokens), logout & immediate bulk session revocation on admin suspension (`/api/admins/[userId]/status`).
-- **Organization Hierarchy:** `Manufacturer -> Client -> Institution -> AcademicYear -> SchoolClass -> Division -> Section` with scoped APIs.
-- **Server-Side Authorization & Audit:** `requireAuthorizedScope` enforces active user + active membership + capability + scope containment (`GLOBAL > MANUFACTURER > CLIENT > INSTITUTION`), logging `DENIED` attempts to `AuditLog`.
+## Roles & Capability Matrix (`src/lib/auth/capabilities.ts`)
+- **Hierarchy:** `GLOBAL > MANUFACTURER > CLIENT > INSTITUTION`
+- **Roles:** `PLATFORM_OWNER`, `MANUFACTURER_ADMIN`, `INTERMEDIARY_CLIENT_ADMIN`, `INSTITUTION_ADMIN`, `Public Respondent` (token-scoped only; no account/browsing).
+- **Implemented Capability Keys:** `client.{manage,view}`, `institution.{manage,view}`, `academic.manage`, `admin.{manage,view}`, `audit.view`, `student.{view,import,edit}`, `submission.{review,approve_school,approve_manufacturer}`, `form.publish`, `export.create`.
+- **Enforcement:** `requireAuthorizedScope` checks active user + active DB session + active membership + capability + scope containment; denied attempts throw `403` and write `AuditOutcome.DENIED` to `AuditLog`.
 
-### Slice 2 — Student Registry & Excel/CSV Import
-- **Canonical Student Registry:** System-generated stable `Student.id`, institution-scoped `admissionNumber`, separate `Enrollment` per `AcademicYear`, and `StudentFieldChange` provenance (`/api/institutions/[institutionId]/students`).
-- **Import Parser & Column Mapping:** `.csv` and `.xlsx` (`exceljs`) parsing, auto-detection of ERP column aliases, and institution-saved `ImportProfile` mappings (`src/lib/imports/parser.ts`).
-- **Validation, Preview & Partial Commit:** Preview classifies rows as `VALID_NEW`, `UNCHANGED`, `CHANGED`, `CONFLICT` (when a `verifiedFields`/`isVerified` field differs), or `INVALID` (missing required fields, invalid date/email, or duplicate admission number in file).
-- **Safe Reconciliation & Error Export:** Partial commit (`/api/institutions/[institutionId]/imports/[batchId]/commit`) defaults to `SKIP_VERIFIED` so verified data is never silently overwritten; downloadable row-level error CSV at `/api/institutions/[institutionId]/imports/[batchId]/errors`.
+## Implemented Capabilities
+### Slice 1 — Operational Foundation (Migrated & Seeded)
+- **Authentication & Session Lifecycle:** Password login (`scrypt`, `/api/auth/login`), invitation activation & password reset (SHA-256 hashed tokens, `/api/auth/activate`), logout, and immediate bulk session revocation on admin suspension (`/api/admins/[userId]/status`).
+- **Organization Hierarchy:** `Manufacturer -> Client -> Institution -> AcademicYear -> SchoolClass -> Division -> Section` with scoped APIs (academic group UI pending).
+- **Admin Audit Log:** Scoped read endpoint (`/api/audit`) for `audit.view` holders.
+
+### Slice 2 — Student Registry & Excel/CSV Import (Migrated & Seeded)
+- **Canonical Student Registry:** Stable `Student.id`, institution-scoped `admissionNumber`, separate `Enrollment` per `AcademicYear`, and `StudentFieldChange` provenance (`/api/institutions/[institutionId]/students`).
+- **Import Parser & Reconciliation:** `.csv` and `.xlsx` (`exceljs`, externalized in `next.config.ts`) parsing, auto-detection of ERP column aliases, saved `ImportProfile` mappings, duplicate admission number detection within file, field-level diffing, verified-field `CONFLICT` flagging (`SKIP_VERIFIED` default), and downloadable row-level error CSVs (`/api/institutions/[institutionId]/imports/*`).
+
+### Slice 3 — Versioned Form Templates & Assignments (Code Complete; Migration Pending Docker)
+- **Master Form Builder:** Manufacturer users (`form.publish`) create templates with `text`, `number`, `date`, `dropdown`, `radio`, `checkbox`, `textarea`, and `image` fields (`src/lib/forms/schema.ts`, `/admin/forms`).
+- **Immutable Numbered Versions:** Publishing a `FormTemplateVersion` freezes it (`PUBLISHED`); edits to published versions return `409 Conflict` and require creating a new draft version.
+- **Locked Fields & Versioned Assignments:** `applyClientOverrides` enforces `manufacturerLocked` protections when creating `FormAssignmentVersion`s (`/api/institutions/[institutionId]/form-assignments`, `/admin/institutions/[institutionId]/forms`).
+- **Answer Validator:** `validateFormAnswers` validates respondent answers against frozen `effectiveFields`.
+
+### Slice 4 — Submission Links, QR Codes & Public Portal (Code Complete; Migration Pending Docker)
+- **Token-Secured Links & QR Codes:** Create `INDIVIDUAL` (prefilled, default cap `1`) and `GROUP` (new-student registration, default cap `500`) links storing only SHA-256 `tokenHash`; raw URL and QR SVG returned once on creation (`/api/institutions/[institutionId]/submission-links`, `/admin/institutions/[institutionId]/links`).
+- **Lifecycle Enforcement:** `evaluateSubmissionLinkEligibility` blocks `REVOKED`, `EXPIRED`, and `EXHAUSTED` links (`410`/`409`) and explicit revocation API (`/api/institutions/[institutionId]/submission-links/[linkId]/revoke`) writes `AuditLog`.
+- **Mobile-First Public Portal:** `/submit/[token]` loads frozen `effectiveFields`, prefills only the bound student on `INDIVIDUAL` links (empty on `GROUP`), validates answers via `validateFormAnswers`, shows a review-before-submit screen, and transactionally records `Submission` + immutable `SubmissionRevision` #1 tied to exact `templateVersionId` and `assignmentVersionId`.
+- **Private Photo Storage & Serving:** Magic-byte validation (JPEG/PNG/WebP, max 5 MB), private filesystem adapter (`./storage/private`, outside `public/`), and authorized streaming at `/api/institutions/[institutionId]/media/[mediaId]` with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`.
 
 ## Planned Capability Roadmap
-- **Slice 3 (Release 2a):** Versioned form templates, reusable fields, institution/group assignments.
-- **Slice 4 (Release 2b):** Individual/group submission links, hashed tokens, QR codes, mobile-first public portal + private photo upload.
-- **Slice 5 (Release 2c):** Submission revisions, correction requests, school review & approval.
+- **Slice 5 (Release 2c — Next):** Submission revisions, correction requests, linking unassociated `GROUP` submissions to canonical students, school review & approval.
 - **Slice 6 (Release 3a):** Manufacturer final review, production batches, Excel + Photo ZIP export with manifest.
-- **Slice 7 (Release 3b):** Full audit log coverage, operational monitoring, 10k-record verification & 70k load-test plan.
+- **Slice 7 (Release 3b):** Full audit log coverage, operational monitoring, Owner MFA enrollment, 10k-record verification & 70k load-test plan.

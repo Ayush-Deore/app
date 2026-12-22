@@ -114,9 +114,11 @@ model Manufacturer {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  clients      Client[]
-  institutions Institution[]
-  memberships  AdminMembership[]
+  clients        Client[]
+  institutions   Institution[]
+  memberships    AdminMembership[]
+  fieldLibrary   FormFieldLibrary[]
+  formTemplates  FormTemplate[]
 }
 
 model Client {
@@ -156,7 +158,11 @@ model Institution {
   students      Student[]
   enrollments   Enrollment[]
   importProfiles ImportProfile[]
-  importBatches ImportBatch[]
+  importBatches   ImportBatch[]
+  formAssignments FormAssignment[]
+  submissionLinks SubmissionLink[]
+  submissions     Submission[]
+  mediaAssets     MediaAsset[]
 
   @@unique([clientId, code])
   @@index([manufacturerId, clientId, status])
@@ -176,6 +182,7 @@ model AcademicYear {
   classes       SchoolClass[]
   enrollments   Enrollment[]
   importBatches ImportBatch[]
+  formAssignments FormAssignment[]
 
   @@unique([institutionId, name])
   @@index([institutionId, isCurrent])
@@ -312,9 +319,11 @@ model Student {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  institution  Institution          @relation(fields: [institutionId], references: [id], onDelete: Cascade)
-  enrollments  Enrollment[]
-  fieldChanges StudentFieldChange[]
+  institution     Institution          @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  enrollments     Enrollment[]
+  fieldChanges    StudentFieldChange[]
+  submissionLinks SubmissionLink[]
+  submissions     Submission[]
 
   @@unique([institutionId, admissionNumber])
   @@index([institutionId, fullName])
@@ -419,5 +428,201 @@ model ImportRow {
 
   @@index([batchId, reconciliationStatus])
   @@index([batchId, rowNumber])
+}
+
+enum TemplateVersionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model FormFieldLibrary {
+  id                String   @id @default(cuid())
+  manufacturerId    String
+  key               String
+  label             String
+  fieldType         String
+  defaultValidation Json?
+  exportColumnKey   String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  manufacturer Manufacturer @relation(fields: [manufacturerId], references: [id], onDelete: Cascade)
+
+  @@unique([manufacturerId, key])
+}
+
+model FormTemplate {
+  id             String   @id @default(cuid())
+  manufacturerId String
+  name           String
+  description    String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  manufacturer Manufacturer          @relation(fields: [manufacturerId], references: [id], onDelete: Cascade)
+  versions     FormTemplateVersion[]
+
+  @@unique([manufacturerId, name])
+}
+
+model FormTemplateVersion {
+  id                String                @id @default(cuid())
+  templateId        String
+  versionNumber     Int
+  status            TemplateVersionStatus @default(DRAFT)
+  fields            Json
+  publishedAt       DateTime?
+  publishedByUserId String?
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  template           FormTemplate            @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  assignmentVersions FormAssignmentVersion[]
+  submissions        Submission[]
+
+  @@unique([templateId, versionNumber])
+  @@index([templateId, status])
+}
+
+model FormAssignment {
+  id             String   @id @default(cuid())
+  institutionId  String
+  academicYearId String?
+  className      String?
+  divisionName   String?
+  name           String
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  institution  Institution             @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear?           @relation(fields: [academicYearId], references: [id], onDelete: SetNull)
+  versions     FormAssignmentVersion[]
+
+  @@index([institutionId, isActive])
+}
+
+model FormAssignmentVersion {
+  id                String   @id @default(cuid())
+  assignmentId      String
+  templateVersionId String
+  versionNumber     Int
+  clientOverrides   Json?
+  effectiveFields   Json
+  isActive          Boolean  @default(true)
+  createdByUserId   String?
+  createdAt         DateTime @default(now())
+
+  assignment      FormAssignment      @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  templateVersion FormTemplateVersion @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  submissionLinks SubmissionLink[]
+  submissions     Submission[]
+
+  @@unique([assignmentId, versionNumber])
+  @@index([assignmentId, isActive])
+}
+
+enum SubmissionLinkType {
+  INDIVIDUAL
+  GROUP
+}
+
+enum SubmissionLinkStatus {
+  ACTIVE
+  REVOKED
+  EXPIRED
+  EXHAUSTED
+}
+
+enum SubmissionStatus {
+  SUBMITTED
+}
+
+model SubmissionLink {
+  id                  String               @id @default(cuid())
+  institutionId       String
+  assignmentVersionId String
+  studentId           String?
+  linkType            SubmissionLinkType
+  tokenHash           String               @unique
+  label               String
+  expiresAt           DateTime
+  revokedAt           DateTime?
+  maxSubmissions      Int                  @default(1)
+  submissionCount     Int                  @default(0)
+  status              SubmissionLinkStatus @default(ACTIVE)
+  createdByUserId     String?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  institution       Institution           @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  assignmentVersion FormAssignmentVersion @relation(fields: [assignmentVersionId], references: [id], onDelete: Restrict)
+  student           Student?              @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  submissions       Submission[]
+
+  @@index([institutionId, status])
+  @@index([studentId])
+  @@index([assignmentVersionId])
+}
+
+model Submission {
+  id                    String           @id @default(cuid())
+  institutionId         String
+  assignmentVersionId   String
+  templateVersionId     String
+  linkId                String
+  studentId             String?
+  status                SubmissionStatus @default(SUBMITTED)
+  currentRevisionNumber Int              @default(1)
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  institution       Institution           @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  assignmentVersion FormAssignmentVersion @relation(fields: [assignmentVersionId], references: [id], onDelete: Restrict)
+  templateVersion   FormTemplateVersion   @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  link              SubmissionLink        @relation(fields: [linkId], references: [id], onDelete: Restrict)
+  student           Student?              @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  revisions         SubmissionRevision[]
+
+  @@index([institutionId, status])
+  @@index([linkId])
+  @@index([studentId])
+}
+
+model SubmissionRevision {
+  id                 String   @id @default(cuid())
+  submissionId       String
+  revisionNumber     Int
+  answers            Json
+  submittedViaLinkId String?
+  createdAt          DateTime @default(now())
+
+  submission  Submission   @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  mediaAssets MediaAsset[]
+
+  @@unique([submissionId, revisionNumber])
+}
+
+model MediaAsset {
+  id                   String   @id @default(cuid())
+  institutionId        String
+  submissionRevisionId String?
+  uploadedViaLinkId    String?
+  fieldKey             String
+  storageKey           String   @unique
+  mimeType             String
+  sizeBytes            Int
+  originalName         String
+  sha256               String
+  createdAt            DateTime @default(now())
+
+  institution        Institution         @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  submissionRevision SubmissionRevision? @relation(fields: [submissionRevisionId], references: [id], onDelete: SetNull)
+
+  @@index([institutionId, createdAt])
+  @@index([submissionRevisionId])
+  @@index([uploadedViaLinkId])
 }
 

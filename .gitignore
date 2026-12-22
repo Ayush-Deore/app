@@ -14,6 +14,9 @@ out/
 # Database / Prisma
 prisma/dev.db*
 
+# Private local file storage (dev)
+storage/
+
 # Debug & OS
 npm-debug.log*
 pnpm-debug.log*
