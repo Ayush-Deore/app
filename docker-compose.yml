@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: layersdeep_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: layersdeep
+      POSTGRES_PASSWORD: layersdeep_dev_password
+      POSTGRES_DB: layersdeep_dev
+    ports:
+      - "5433:5432"
+    volumes:
+      - layersdeep_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U layersdeep -d layersdeep_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  layersdeep_pgdata:
+

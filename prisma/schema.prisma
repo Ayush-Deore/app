@@ -1,0 +1,423 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+}
+
+enum OrgStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum RoleKey {
+  PLATFORM_OWNER
+  MANUFACTURER_ADMIN
+  INTERMEDIARY_CLIENT_ADMIN
+  INSTITUTION_ADMIN
+}
+
+enum ScopeType {
+  GLOBAL
+  MANUFACTURER
+  CLIENT
+  INSTITUTION
+}
+
+enum AuditOutcome {
+  SUCCESS
+  DENIED
+}
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  name         String
+  passwordHash String?
+  status       UserStatus @default(INVITED)
+  mfaEnabled   Boolean    @default(false)
+  invitedAt    DateTime   @default(now())
+  activatedAt  DateTime?
+  suspendedAt  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  sessions         Session[]
+  invitationTokens InvitationToken[]
+  memberships      AdminMembership[]
+  loginEvents      LoginEvent[]
+  auditLogs        AuditLog[]
+
+  @@index([status])
+}
+
+model InvitationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  purpose   String    @default("ACTIVATION") // ACTIVATION | PASSWORD_RESET
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+}
+
+model Session {
+  id           String    @id @default(cuid())
+  userId       String
+  tokenHash    String    @unique
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  userAgent    String?
+  ipAddress    String?
+  createdAt    DateTime  @default(now())
+  lastActiveAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+model LoginEvent {
+  id             String   @id @default(cuid())
+  userId         String?
+  emailAttempted String
+  success        Boolean
+  reason         String?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([emailAttempted, createdAt])
+}
+
+model Manufacturer {
+  id        String    @id @default(cuid())
+  name      String
+  code      String    @unique
+  status    OrgStatus @default(ACTIVE)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  clients      Client[]
+  institutions Institution[]
+  memberships  AdminMembership[]
+}
+
+model Client {
+  id             String    @id @default(cuid())
+  manufacturerId String
+  name           String
+  code           String
+  status         OrgStatus @default(ACTIVE)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  manufacturer Manufacturer      @relation(fields: [manufacturerId], references: [id], onDelete: Restrict)
+  institutions Institution[]
+  memberships  AdminMembership[]
+
+  @@unique([manufacturerId, code])
+  @@index([manufacturerId, status])
+}
+
+model Institution {
+  id             String    @id @default(cuid())
+  manufacturerId String
+  clientId       String
+  name           String
+  code           String
+  status         OrgStatus @default(ACTIVE)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  manufacturer  Manufacturer      @relation(fields: [manufacturerId], references: [id], onDelete: Restrict)
+  client        Client            @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  academicYears AcademicYear[]
+  classes       SchoolClass[]
+  divisions     Division[]
+  sections      Section[]
+  memberships   AdminMembership[]
+  students      Student[]
+  enrollments   Enrollment[]
+  importProfiles ImportProfile[]
+  importBatches ImportBatch[]
+
+  @@unique([clientId, code])
+  @@index([manufacturerId, clientId, status])
+}
+
+model AcademicYear {
+  id            String    @id @default(cuid())
+  institutionId String
+  name          String
+  isCurrent     Boolean   @default(false)
+  startsAt      DateTime?
+  endsAt        DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  institution   Institution   @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  classes       SchoolClass[]
+  enrollments   Enrollment[]
+  importBatches ImportBatch[]
+
+  @@unique([institutionId, name])
+  @@index([institutionId, isCurrent])
+}
+
+model SchoolClass {
+  id             String   @id @default(cuid())
+  institutionId  String
+  academicYearId String
+  name           String
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  institution  Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  divisions    Division[]
+
+  @@unique([academicYearId, name])
+  @@index([institutionId, academicYearId])
+  @@map("classes")
+}
+
+model Division {
+  id            String   @id @default(cuid())
+  institutionId String
+  classId       String
+  name          String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  schoolClass SchoolClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+  sections    Section[]
+
+  @@unique([classId, name])
+  @@index([institutionId, classId])
+}
+
+model Section {
+  id            String   @id @default(cuid())
+  institutionId String
+  divisionId    String
+  name          String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  division    Division    @relation(fields: [divisionId], references: [id], onDelete: Cascade)
+
+  @@unique([divisionId, name])
+  @@index([institutionId, divisionId])
+}
+
+model AdminMembership {
+  id             String    @id @default(cuid())
+  userId         String
+  role           RoleKey
+  scopeType      ScopeType
+  manufacturerId String?
+  clientId       String?
+  institutionId  String?
+  capabilities   String[]
+  isActive       Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  manufacturer Manufacturer? @relation(fields: [manufacturerId], references: [id], onDelete: Cascade)
+  client       Client?       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  institution  Institution?  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@index([manufacturerId])
+  @@index([clientId])
+  @@index([institutionId])
+}
+
+model AuditLog {
+  id          String       @id @default(cuid())
+  actorUserId String?
+  scopeType   ScopeType
+  scopeId     String?
+  entityType  String
+  entityId    String?
+  action      String
+  outcome     AuditOutcome @default(SUCCESS)
+  metadata    Json?
+  createdAt   DateTime     @default(now())
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId, createdAt])
+  @@index([scopeType, scopeId, createdAt])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+enum ImportBatchStatus {
+  PREVIEWED
+  COMMITTED
+  FAILED
+}
+
+enum ReconciliationStatus {
+  VALID_NEW
+  UNCHANGED
+  CHANGED
+  CONFLICT
+  INVALID
+}
+
+enum ChangeSourceType {
+  IMPORT
+  MANUAL
+  SUBMISSION
+}
+
+model Student {
+  id              String   @id @default(cuid())
+  institutionId   String
+  admissionNumber String?
+  fullName        String
+  dateOfBirth     DateTime?
+  gender          String?
+  guardianName    String?
+  guardianPhone   String?
+  guardianEmail   String?
+  bloodGroup      String?
+  address         String?
+  isVerified      Boolean  @default(false)
+  verifiedFields  String[]
+  sourceSystem    String   @default("MANUAL")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  institution  Institution          @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  enrollments  Enrollment[]
+  fieldChanges StudentFieldChange[]
+
+  @@unique([institutionId, admissionNumber])
+  @@index([institutionId, fullName])
+}
+
+model Enrollment {
+  id             String   @id @default(cuid())
+  institutionId  String
+  studentId      String
+  academicYearId String
+  className      String?
+  divisionName   String?
+  sectionName    String?
+  rollNumber     String?
+  status         String   @default("ACTIVE")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  institution  Institution  @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, academicYearId])
+  @@index([institutionId, academicYearId])
+}
+
+model StudentFieldChange {
+  id            String           @id @default(cuid())
+  institutionId String
+  studentId     String
+  fieldName     String
+  oldValue      String?
+  newValue      String?
+  sourceType    ChangeSourceType
+  importBatchId String?
+  actorUserId   String?
+  createdAt     DateTime         @default(now())
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([institutionId, studentId, createdAt])
+}
+
+model ImportProfile {
+  id              String   @id @default(cuid())
+  institutionId   String
+  name            String
+  columnMapping   Json
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  institution Institution   @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  batches     ImportBatch[]
+
+  @@unique([institutionId, name])
+}
+
+model ImportBatch {
+  id               String            @id @default(cuid())
+  institutionId    String
+  academicYearId   String
+  importProfileId  String?
+  fileName         String
+  fileType         String
+  status           ImportBatchStatus @default(PREVIEWED)
+  totalRows        Int               @default(0)
+  validRows        Int               @default(0)
+  invalidRows      Int               @default(0)
+  additionCount    Int               @default(0)
+  unchangedCount   Int               @default(0)
+  changedCount     Int               @default(0)
+  conflictCount    Int               @default(0)
+  columnMapping    Json
+  resolutionPolicy String            @default("SKIP_VERIFIED")
+  uploadedByUserId String?
+  committedAt      DateTime?
+  createdAt        DateTime          @default(now())
+
+  institution   Institution    @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  academicYear  AcademicYear   @relation(fields: [academicYearId], references: [id], onDelete: Cascade)
+  importProfile ImportProfile? @relation(fields: [importProfileId], references: [id], onDelete: SetNull)
+  rows          ImportRow[]
+
+  @@index([institutionId, createdAt])
+}
+
+model ImportRow {
+  id                   String               @id @default(cuid())
+  batchId              String
+  rowNumber            Int
+  rawData              Json
+  normalizedData       Json?
+  validationErrors     String[]
+  reconciliationStatus ReconciliationStatus
+  matchedStudentId     String?
+  diffSummary          Json?
+  appliedAction        String?
+  createdAt            DateTime             @default(now())
+
+  batch ImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@index([batchId, reconciliationStatus])
+  @@index([batchId, rowNumber])
+}
+
