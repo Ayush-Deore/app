@@ -76,6 +76,7 @@ export async function getAuthContextFromToken(
     email: session.user.email,
     name: session.user.name,
     sessionId: session.id,
+    mfaEnabled: session.user.mfaEnabled,
     memberships: session.user.memberships.map((m) => ({
       id: m.id,
       role: m.role,

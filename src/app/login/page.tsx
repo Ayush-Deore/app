@@ -8,6 +8,8 @@ export default function LoginPage() {
   const [mode, setMode] = useState<"login" | "activate">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+  const [mfaRequired, setMfaRequired] = useState(false);
   const [token, setToken] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -22,11 +24,20 @@ export default function LoginPage() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          email,
+          password,
+          ...(mfaRequired ? { totpCode } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? "Login failed");
+        return;
+      }
+      if (data.mfaRequired) {
+        setMfaRequired(true);
+        setMessage("Enter the 6-digit code from your authenticator app.");
         return;
       }
       router.push("/admin");
@@ -138,6 +149,23 @@ export default function LoginPage() {
                 className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
               />
             </div>
+            {mfaRequired && (
+              <div>
+                <label className="block text-sm font-medium text-slate-700">
+                  Authenticator Code (6 digits)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  maxLength={6}
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value)}
+                  placeholder="123456"
+                  className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm tracking-widest focus:border-slate-900 focus:outline-none"
+                />
+              </div>
+            )}
             <button
               type="submit"
               disabled={loading}

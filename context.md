@@ -53,19 +53,24 @@
   - APIs: `/api/manufacturer/review-queue`, `/api/manufacturer/submissions/[submissionId]/review`, `/api/institutions/[institutionId]/batches`, `/api/institutions/[institutionId]/exports`, `/api/institutions/[institutionId]/exports/[exportId]/download`
   - UI: `/admin/manufacturer/review` (`src/components/ManufacturerReviewWorkspace.tsx`), `/admin/institutions/[institutionId]/batches` (`src/components/ProductionBatchesWorkspace.tsx`), linked from `AdminWorkspace.tsx`
 
+- **Slice 7 (Hardening, MFA & Readiness):**
+  - Models: `User.mfaSecret`
+  - Libs: `src/lib/auth/totp.ts` (RFC 6238 TOTP), `scripts/benchmark-10k.ts`, `docs/production_readiness.md`
+  - APIs: `/api/auth/mfa/{setup,verify}`, updated `/api/auth/login` (MFA challenge), `/api/dashboard/metrics`, `/api/orgs/clients/[clientId]/status`, updated `/api/audit` (outcome/action filters + `loginEvents`)
+  - UI: `/admin` (`AdminWorkspace.tsx`: metrics/filters, client create/suspend, TOTP MFA enrollment, audit filters, login history), `/admin/institutions/[institutionId]/academic` (`AcademicHierarchyWorkspace.tsx`), manual column mapping in `StudentImportWorkspace.tsx`, draft field editing in `FormBuilderWorkspace.tsx`, and manufacturer final approval panel in `SubmissionsInboxWorkspace.tsx`.
+
 ## Verification Baseline
 - `pnpm exec prisma generate`: passed (Prisma Client v6.19.3)
 - `pnpm typecheck` (`tsc --noEmit`): passed
-- `pnpm test` (`vitest run`): 7 files, **35/35 passed** (`authorize`, `crypto`, `reconcile`, `schema`, `submissions`, `workflow`, `packager`)
+- `pnpm test` (`vitest run`): 8 files, **37/37 passed** (`authorize`, `crypto`, `totp`, `reconcile`, `schema`, `submissions`, `workflow`, `packager`)
 - `pnpm lint` (`next lint`): passed (0 errors; 4 `@next/next/no-img-element` warnings on local blob/API previews)
+- `pnpm benchmark:10k`: 10,000 synthetic rows reconciled in **55.7 ms**; 10,000 rows + photos packaged into `.xlsx` (474.7 KB) + `.zip` (2044.5 KB) in **1406.8 ms**
 - `pnpm build` (`next build`): passed (all routes compiled)
-- **Pending DB migration (run once Docker Desktop is up):** `docker compose up -d` -> `pnpm exec prisma migrate dev --name add_slice_5_6_review_batches_exports`
+- **Pending DB migration (run once Docker Desktop is up):** `docker compose up -d` -> `pnpm exec prisma migrate dev --name add_slice_5_6_7_mvp`
 
-## Known Deferred Gaps
-- Academic hierarchy UI (API exists at `/api/orgs/institutions/[institutionId]/academic`, not yet wired into `/admin`).
-- Owner TOTP MFA enrollment UI (`User.mfaEnabled` column exists).
-- End-to-end HTTP integration tests and live browser walkthroughs against Postgres not yet added.
-- Production rate limiting for public `GROUP` links (currently cap + expiry + revocation).
+## Known Deferred Gaps (Post-MVP)
+- End-to-end HTTP integration tests and live browser walkthroughs against Postgres.
+- Production cutover items documented in `docs/production_readiness.md` (S3 storage swap, Redis/BullMQ background export worker, public rate limiting, email/SMS notification provider, ClamAV, PostgreSQL RLS, backup/restore drill).
 
 ## Confirmed §12 Decisions (Locked 2026-12-23)
 - **Manufacturer return policy:** Return to **school only**, then school has the option to forward to parents for corrections.
@@ -73,8 +78,8 @@
 - **Photo ZIP naming (Slice 6):** `<studentId>.<ext>` mapped in `manifest.csv`.
 
 ## Next Slice & Open Decisions (§12)
-- **Next:** **Slice 7 (Release 3b — Hardening & Readiness):** Owner TOTP MFA, academic hierarchy UI, owner dashboard metrics & client suspend/reactivate UI, manual column-mapping & draft-field edit UIs, cross-tenant HTTP integration tests (Scenarios #9/#10), 10k-record benchmark & 70k load-test plan.
-- **Open §12 Decisions:** Photo crop/background specs, retention/deletion policy, email/SMS provider, hosting/cloud region.
+- **MVP Status:** **All 7 planned MVP slices (Releases 1–3) are code-complete.**
+- **Remaining §12 Decisions (for production cutover):** Email/SMS provider, hosting/cloud region, retention/deletion policy, and DPDP legal sign-off.
 
 ## Change Log
 - **2026-12-22 (Slice 1):** Scaffolded Next.js/Prisma/Postgres (5433), implemented auth/RBAC/org/admin APIs & UI.
@@ -84,3 +89,4 @@
 - **2026-12-22 (Slice 4a):** Capped photo uploads at 2 MB (client + server), added dual-mode bulk unique link generation (Mode 1 contact CSV/XLSX + Mode 2 existing roster -> downloadable CSV), and built the stored-submissions API & `/admin/institutions/[institutionId]/submissions` viewer with private photo previews. Verified `typecheck`, `test` (26/26), `lint`, and `build`.
 - **2026-12-23 (Slice 5):** Locked 3 §12 decisions (return to school only, manufacturer-controlled exports, `<studentId>.<ext>` photo naming), added `ApprovalEvent` + full `SubmissionStatus` state machine + `correctionSubmissionId`, implemented `workflow.ts`, school review & link-student APIs, revision `#N+1` correction resubmissions, and updated inbox/portal UIs. `pnpm test` 30/30 passed; `prisma generate`/`migrate`/`typecheck`/`build` pending stopping running `pnpm dev` (DLL lock).
 - **2026-12-23 (Slice 6):** Installed `jszip`, added `ProductionBatch`/`ProductionBatchItem`/`ExportJob` models, implemented `src/lib/exports/packager.ts` (`.xlsx` + `.zip` with `<studentId>.<ext>` + `manifest.csv`), built manufacturer review queue/decision APIs & UI (`/admin/manufacturer/review`), batch locking & export/download APIs & UI (`/admin/institutions/[institutionId]/batches`). Verified `prisma generate`, `typecheck`, `test` (35/35), `lint`, and `build`.
+- **2026-12-23 (Slice 7):** Added Owner TOTP MFA (`totp.ts`, `/api/auth/mfa/{setup,verify}`, login challenge), `/api/dashboard/metrics` + client create/suspend UI, `/admin/institutions/[institutionId]/academic` UI, manual import-mapping & draft-form edit UIs, audit filtering + login history, `scripts/benchmark-10k.ts`, and `docs/production_readiness.md`. Verified `prisma generate`, `typecheck`, `test` (37/37), `lint`, `benchmark:10k`, and `build`.

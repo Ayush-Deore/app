@@ -3,6 +3,7 @@ import { ScopeType, UserStatus } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { verifyPassword } from "@/lib/auth/crypto";
+import { verifyTotpCode } from "@/lib/auth/totp";
 import { createUserSession, setSessionCookie } from "@/lib/auth/session";
 import { recordAuditEvent } from "@/lib/audit";
 import { handleApiError } from "@/lib/http";
@@ -10,6 +11,7 @@ import { handleApiError } from "@/lib/http";
 const loginSchema = z.object({
   email: z.string().email().transform((v) => v.trim().toLowerCase()),
   password: z.string().min(1),
+  totpCode: z.string().trim().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -73,6 +75,28 @@ export async function POST(req: NextRequest) {
         { error: "Invalid email or password" },
         { status: 401 }
       );
+    }
+
+    if (user.mfaEnabled && user.mfaSecret) {
+      if (!body.totpCode) {
+        return NextResponse.json({ mfaRequired: true });
+      }
+      if (!verifyTotpCode(user.mfaSecret, body.totpCode)) {
+        await db.loginEvent.create({
+          data: {
+            userId: user.id,
+            emailAttempted: body.email,
+            success: false,
+            reason: "INVALID_MFA_CODE",
+            userAgent,
+            ipAddress,
+          },
+        });
+        return NextResponse.json(
+          { error: "Invalid MFA authenticator code", mfaRequired: true },
+          { status: 401 }
+        );
+      }
     }
 
     const { token, expiresAt, sessionId } = await createUserSession(user.id, {

@@ -18,6 +18,7 @@ export interface AuthContext {
   email: string;
   name: string;
   sessionId: string;
+  mfaEnabled?: boolean;
   memberships: MembershipSummary[];
 }
 

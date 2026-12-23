@@ -86,6 +86,10 @@ export function StudentImportWorkspace({
   const [profileName, setProfileName] = useState("");
   const [previewBatch, setPreviewBatch] = useState<PreviewBatch | null>(null);
   const [previewRows, setPreviewRows] = useState<PreviewRow[]>([]);
+  const [detectedHeaders, setDetectedHeaders] = useState<string[]>([]);
+  const [customMapping, setCustomMapping] = useState<Record<string, string>>(
+    {}
+  );
   const [resolutionPolicy, setResolutionPolicy] = useState<
     "SKIP_VERIFIED" | "OVERWRITE_CONFLICTS"
   >("SKIP_VERIFIED");
@@ -116,8 +120,7 @@ export function StudentImportWorkspace({
     void loadData();
   }, [loadData]);
 
-  async function handlePreview(e: FormEvent) {
-    e.preventDefault();
+  async function runPreview(overrideMapping?: Record<string, string>) {
     if (!file || !selectedYearId) return;
     setError(null);
     setNotice(null);
@@ -128,6 +131,9 @@ export function StudentImportWorkspace({
       fd.append("academicYearId", selectedYearId);
       if (profileName.trim()) {
         fd.append("saveProfileName", profileName.trim());
+      }
+      if (overrideMapping) {
+        fd.append("mapping", JSON.stringify(overrideMapping));
       }
       const res = await fetch(
         `/api/institutions/${institution.id}/imports/preview`,
@@ -143,6 +149,8 @@ export function StudentImportWorkspace({
       }
       setPreviewBatch(data.batch);
       setPreviewRows(data.previewRows ?? []);
+      setDetectedHeaders(data.headers ?? []);
+      setCustomMapping(data.mapping ?? {});
       setNotice(`Previewed ${data.batch.totalRows} rows from ${file.name}`);
       await loadData();
     } catch {
@@ -150,6 +158,11 @@ export function StudentImportWorkspace({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function handlePreview(e: FormEvent) {
+    e.preventDefault();
+    await runPreview();
   }
 
   async function handleCommit() {
@@ -262,6 +275,58 @@ export function StudentImportWorkspace({
 
         {previewBatch && (
           <div className="mt-5 space-y-4 border-t border-slate-100 pt-4">
+            {detectedHeaders.length > 0 && previewBatch.status !== "COMMITTED" && (
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-700">
+                    Column Mapping Overrides
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void runPreview(customMapping)}
+                    className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+                  >
+                    Re-Preview with Custom Mapping
+                  </button>
+                </div>
+                <div className="mt-2 grid gap-2 sm:grid-cols-3 md:grid-cols-4">
+                  {[
+                    "admissionNumber",
+                    "fullName",
+                    "dateOfBirth",
+                    "className",
+                    "divisionName",
+                    "guardianName",
+                    "guardianPhone",
+                    "guardianEmail",
+                  ].map((fieldKey) => (
+                    <label key={fieldKey} className="block text-[11px]">
+                      <span className="font-mono text-slate-600">
+                        {fieldKey}
+                      </span>
+                      <select
+                        value={customMapping[fieldKey] ?? ""}
+                        onChange={(e) =>
+                          setCustomMapping((prev) => ({
+                            ...prev,
+                            [fieldKey]: e.target.value,
+                          }))
+                        }
+                        className="mt-0.5 w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-xs"
+                      >
+                        <option value="">(Unmapped)</option>
+                        {detectedHeaders.map((h) => (
+                          <option key={h} value={h}>
+                            {h}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap gap-2 text-xs">
                 <span className="rounded bg-slate-100 px-2 py-1 font-medium">

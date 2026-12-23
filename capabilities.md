@@ -45,5 +45,11 @@
 - **Production Batches (`/admin/institutions/[institutionId]/batches`):** Locks only unbatched `MANUFACTURER_APPROVED` submissions into a `ProductionBatch` (`-> PRODUCTION_LOCKED`); unique `ProductionBatchItem.submissionId` prevents duplicate inclusion.
 - **Manufacturer-Controlled Exports (`src/lib/exports/packager.ts`):** Generates private `.xlsx` workbook (`exceljs`), `.zip` photo package (`jszip`, `<studentId>.<ext>` naming with `submissionId` fallback), and `manifest.csv` into `./storage/private/exports/...`, tracking `ExportJob` status and streaming authorized downloads (`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`).
 
-## Planned Capability Roadmap
-- **Slice 7 (Release 3b — Next):** Owner MFA enrollment, dashboard metrics & client suspend UI, academic hierarchy UI, manual import-mapping & draft-field edit UIs, full audit log filtering, HTTP cross-tenant integration tests, 10k-record verification & 70k load-test plan.
+### Slice 7 — Hardening, MFA, Remaining P0 UIs & Readiness (Code Complete; Migration Pending Docker)
+- **Owner/Admin TOTP MFA (`src/lib/auth/totp.ts`):** RFC 6238 TOTP setup QR + verification (`/api/auth/mfa/{setup,verify}`) and 2-step MFA challenge on `/api/auth/login` + `/login`.
+- **Operations Overview & Client Lifecycle:** Scoped `GET /api/dashboard/metrics` (clients, institutions, students, submissions by status, photo storage bytes) with client/institution filters, plus client creation and suspend/reactivate (`/api/orgs/clients/[clientId]/status`).
+- **Academic Hierarchy & UI Polish:** `/admin/institutions/[institutionId]/academic` UI for Academic Years, Classes, Divisions, and Sections; manual column-mapping override UI in `StudentImportWorkspace.tsx`; draft template field editor in `FormBuilderWorkspace.tsx`; audit outcome/action filters + `LoginEvent` history in `/admin`; inline Manufacturer Final Approval controls in `SubmissionsInboxWorkspace.tsx`.
+- **10k Benchmark & Readiness Plan:** `pnpm benchmark:10k` (`scripts/benchmark-10k.ts`) verifies 10,000-record reconciliation and Excel/ZIP packaging; `docs/production_readiness.md` documents the 70,000-record load-test plan, S3/Redis/BullMQ cutover, backups, and DPDP compliance checklist.
+
+## MVP Status
+All 7 planned MVP slices (Releases 1–3) are implemented and passing `typecheck`, `test` (37/37), `lint`, `benchmark:10k`, and `build`. Post-MVP production cutover items are tracked in `docs/production_readiness.md`.

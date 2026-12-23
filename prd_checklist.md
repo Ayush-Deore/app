@@ -19,25 +19,25 @@
 - [x] Individual admin accounts, invitation & activation (`/api/admins`, `/api/auth/activate`)
 - [x] Password authentication (`scrypt`) & token-based password reset
 - [x] DB-backed session expiry, logout revocation, and bulk revocation on suspension (`/api/admins/[userId]/status`)
-- [ ] **Owner MFA (P0):** `User.mfaEnabled` column exists; TOTP enrollment & login challenge UI/API not yet built (planned in Slice 7)
-- [ ] MFA for all administrators (P1)
-- [~] Login history (`LoginEvent` recorded on login; admin UI viewer not yet built)
+- [x] **Owner MFA (P0):** `src/lib/auth/totp.ts`, `/api/auth/mfa/{setup,verify}`, login TOTP challenge, and `/admin` enrollment UI
+- [ ] MFA for all administrators (P1 — optional; same TOTP flow available to all admins)
+- [x] Login history (`LoginEvent` recorded on login and displayed in `/admin`)
 
 ## §6.1 Manufacturer Dashboard & Administration (P0)
-- [~] View clients, institutions, admins, and recent audit events on `/admin`
-- [ ] Aggregate counts for students, submissions by status, storage usage, and client/institution/year filters
-- [ ] Create/suspend/reactivate **clients** via UI (API exists for listing/creating clients; suspension API/UI pending)
+- [x] View clients, institutions, admins, and recent audit events on `/admin`
+- [x] Aggregate counts for students, submissions by status, storage usage, and client/institution filters (`/api/dashboard/metrics`)
+- [x] Create/suspend/reactivate **clients** via UI (`/api/orgs/clients/[clientId]/status`)
 
 ## §6.2 Client, Institution & Academic Setup (P0)
 - [x] Database models & APIs for Clients, Institutions, Academic Years, Classes, Divisions, Sections
 - [x] UI for viewing/creating Institutions and inviting/suspending scoped Admins
-- [ ] UI for managing Academic Years, Classes, Divisions, and Sections (API exists at `/api/orgs/institutions/[institutionId]/academic`)
+- [x] UI for managing Academic Years, Classes, Divisions, and Sections (`/admin/institutions/[institutionId]/academic`)
 - [x] Prevent cross-institution academic relationships (server-side checks)
 
 ## §6.3 Student Registry & Import Manager (P0)
 - [x] Upload `.xlsx` and `.csv` (`exceljs`, externalized in `next.config.ts`)
 - [x] Auto-detect ERP column aliases and save institution-specific `ImportProfile`
-- [~] Manual column-mapping override UI (supported in API; UI currently uses auto-detection)
+- [x] Manual column-mapping override UI (`StudentImportWorkspace.tsx`)
 - [x] Preview validation, in-file duplicate admission number detection, partial commit of valid rows
 - [x] Downloadable row-level error CSV (`/api/institutions/[institutionId]/imports/[batchId]/errors`)
 - [x] Retain raw source rows (`ImportRow.rawData`) and batch history
@@ -49,7 +49,7 @@
 - [x] Requiredness, validation rules, visibility, ordering, export mappings, and `manufacturerLocked` enforcement
 - [x] Immutable numbered `FormTemplateVersion`s (`409 Conflict` when editing published versions)
 - [x] Versioned `FormAssignment` & `FormAssignmentVersion` referencing exact template version
-- [~] UI for editing draft template fields and applying client-level overrides (supported in API; UI currently supports create + new draft + publish + assign)
+- [x] UI for editing draft template fields (`FormBuilderWorkspace.tsx`) and versioned assignment creation (`FormAssignmentWorkspace.tsx`)
 
 ## §6.5 Submission Links & Public Portal (P0)
 - [x] `INDIVIDUAL` (prefilled, default cap `1`) and `GROUP` (new-student registration, default cap `500`) links
@@ -75,7 +75,7 @@
 
 ## §6.8 Audit & Notifications (P0 baseline)
 - [x] `AuditLog` written for auth, org, admin, imports, forms, assignments, links, submissions, and denied cross-tenant checks
-- [~] Audit viewer on `/admin` (shows latest 50 events; filtering/pagination pending)
+- [x] Audit viewer on `/admin` with outcome (`SUCCESS`/`DENIED`) and action filtering (`/api/audit`)
 - [ ] Notifications (in-app status / email provider integration — open §12 decision)
 
 ---
@@ -100,8 +100,9 @@
 
 ## Automated Verification Baseline
 - `pnpm typecheck`: passed
-- `pnpm test`: 7 files, **35/35** tests passed
+- `pnpm test`: 8 files, **37/37** tests passed
 - `pnpm lint`: passed (0 errors; 4 `@next/next/no-img-element` warnings on local blob/API previews)
+- `pnpm benchmark:10k`: 10,000 rows reconciled in **55.7 ms**, packaged into Excel + Photo ZIP in **1406.8 ms**
 - `pnpm build`: passed
 
 ---

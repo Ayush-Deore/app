@@ -44,6 +44,7 @@ model User {
   passwordHash String?
   status       UserStatus @default(INVITED)
   mfaEnabled   Boolean    @default(false)
+  mfaSecret    String?
   invitedAt    DateTime   @default(now())
   activatedAt  DateTime?
   suspendedAt  DateTime?

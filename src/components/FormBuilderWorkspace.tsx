@@ -64,6 +64,11 @@ export function FormBuilderWorkspace({
   const [newRequired, setNewRequired] = useState(false);
   const [newLocked, setNewLocked] = useState(false);
   const [newOptions, setNewOptions] = useState("");
+  const [editingDraft, setEditingDraft] = useState<{
+    templateId: string;
+    versionId: string;
+    label: string;
+  } | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -131,6 +136,31 @@ export function FormBuilderWorkspace({
     setName("");
     setDescription("");
     setNotice(`Created template "${data.template.name}" (v1 DRAFT)`);
+    await loadTemplates();
+  }
+
+  async function handleSaveDraftFields() {
+    if (!editingDraft) return;
+    setError(null);
+    setNotice(null);
+    const res = await fetch(
+      `/api/forms/templates/${editingDraft.templateId}/versions`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          versionId: editingDraft.versionId,
+          fields: fields.map((f, idx) => ({ ...f, order: idx })),
+        }),
+      }
+    );
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error ?? "Failed to update draft fields");
+      return;
+    }
+    setNotice(`Saved draft fields for ${editingDraft.label}`);
+    setEditingDraft(null);
     await loadTemplates();
   }
 
@@ -321,12 +351,33 @@ export function FormBuilderWorkspace({
             </div>
           </div>
 
-          <button
-            type="submit"
-            className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-          >
-            Create Template (Draft v1)
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {editingDraft ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveDraftFields()}
+                  className="rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
+                >
+                  Save Draft Changes ({editingDraft.label})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingDraft(null)}
+                  className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel Draft Edit
+                </button>
+              </>
+            ) : (
+              <button
+                type="submit"
+                className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+              >
+                Create Template (Draft v1)
+              </button>
+            )}
+          </div>
         </form>
       </section>
 
@@ -376,13 +427,30 @@ export function FormBuilderWorkspace({
                       </span>
                     </div>
                     {v.status === "DRAFT" && (
-                      <button
-                        type="button"
-                        onClick={() => handlePublish(t.id, v.id)}
-                        className="rounded bg-emerald-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-800"
-                      >
-                        Publish Immutable Version
-                      </button>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFields(v.fields);
+                            setEditingDraft({
+                              templateId: t.id,
+                              versionId: v.id,
+                              label: `${t.name} v${v.versionNumber}`,
+                            });
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                          className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          Edit Draft Fields
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handlePublish(t.id, v.id)}
+                          className="rounded bg-emerald-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-800"
+                        >
+                          Publish Immutable Version
+                        </button>
+                      </div>
                     )}
                   </li>
                 ))}

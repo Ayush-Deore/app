@@ -1,12 +1,12 @@
-import { NextResponse } from "next/server";
-import { ScopeType } from "@prisma/client";
+import { NextRequest, NextResponse } from "next/server";
+import { AuditOutcome, ScopeType } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getCurrentAuth } from "@/lib/auth/session";
 import { CAPABILITIES, hasCapability } from "@/lib/auth/capabilities";
 import { AuthorizationError } from "@/lib/auth/authorize";
 import { handleApiError } from "@/lib/http";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
     const auth = await getCurrentAuth();
     if (!auth) throw new AuthorizationError("Authentication required", 401);
@@ -25,18 +25,36 @@ export async function GET() {
       .flatMap((m) => [m.manufacturerId, m.clientId, m.institutionId])
       .filter((id): id is string => Boolean(id));
 
-    const events = await db.auditLog.findMany({
-      where: hasGlobal ? undefined : { scopeId: { in: scopeIds } },
-      orderBy: { createdAt: "desc" },
-      take: 50,
-      include: {
-        actor: { select: { id: true, email: true, name: true } },
-      },
-    });
+    const outcomeParam = req.nextUrl.searchParams.get("outcome");
+    const actionQuery = req.nextUrl.searchParams.get("action")?.trim() || "";
 
-    return NextResponse.json({ events });
+    const [events, loginEvents] = await Promise.all([
+      db.auditLog.findMany({
+        where: {
+          ...(hasGlobal ? {} : { scopeId: { in: scopeIds } }),
+          ...(outcomeParam === AuditOutcome.SUCCESS ||
+          outcomeParam === AuditOutcome.DENIED
+            ? { outcome: outcomeParam }
+            : {}),
+          ...(actionQuery
+            ? { action: { contains: actionQuery, mode: "insensitive" } }
+            : {}),
+        },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+        include: {
+          actor: { select: { id: true, email: true, name: true } },
+        },
+      }),
+      db.loginEvent.findMany({
+        where: hasGlobal ? undefined : { userId: auth.userId },
+        orderBy: { createdAt: "desc" },
+        take: 20,
+      }),
+    ]);
+
+    return NextResponse.json({ events, loginEvents });
   } catch (err) {
     return handleApiError(err);
   }
 }
-
