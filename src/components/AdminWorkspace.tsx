@@ -319,6 +319,21 @@ export function AdminWorkspace({ auth }: { auth: AuthContext }) {
     setNotice("Two-factor authentication (TOTP) is now enabled on your account.");
   }
 
+  async function handleDisableMfa() {
+    setError(null);
+    setNotice(null);
+    const res = await fetch("/api/auth/mfa/disable", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error ?? "Failed to disable MFA");
+      return;
+    }
+    setMfaEnabled(false);
+    setMfaSetup(null);
+    setMfaCode("");
+    setNotice("TOTP MFA has been suspended/disabled on your account.");
+  }
+
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-6">
       <header className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -776,14 +791,24 @@ export function AdminWorkspace({ auth }: { auth: AuthContext }) {
               <strong>{mfaEnabled ? "Enabled" : "Not Enabled"}</strong>
             </p>
           </div>
-          {!mfaEnabled && !mfaSetup && (
+          {mfaEnabled ? (
             <button
               type="button"
-              onClick={() => void handleStartMfa()}
-              className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+              onClick={() => void handleDisableMfa()}
+              className="rounded-md border border-red-300 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
             >
-              Enable Authenticator MFA
+              Suspend TOTP MFA
             </button>
+          ) : (
+            !mfaSetup && (
+              <button
+                type="button"
+                onClick={() => void handleStartMfa()}
+                className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+              >
+                Enable Authenticator MFA
+              </button>
+            )
           )}
         </div>
         {mfaSetup && (
