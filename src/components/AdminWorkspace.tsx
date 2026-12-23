@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AuthContext } from "@/lib/auth/authorize";
+import { CAPABILITIES, hasCapability } from "@/lib/auth/capabilities";
 
 interface ClientItem {
   id: string;
@@ -200,12 +201,30 @@ export function AdminWorkspace({ auth }: { auth: AuthContext }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Link
-            href="/admin/forms"
-            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            Form Templates
-          </Link>
+          {auth.memberships.some((m) =>
+            hasCapability(
+              m.role,
+              m.capabilities,
+              CAPABILITIES.SUBMISSION_APPROVE_MANUFACTURER
+            )
+          ) && (
+            <Link
+              href="/admin/manufacturer/review"
+              className="rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800"
+            >
+              Manufacturer Review &amp; Approval
+            </Link>
+          )}
+          {auth.memberships.some((m) =>
+            hasCapability(m.role, m.capabilities, CAPABILITIES.FORM_PUBLISH)
+          ) && (
+            <Link
+              href="/admin/forms"
+              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Form Templates
+            </Link>
+          )}
           <button
             type="button"
             onClick={handleLogout}
@@ -298,6 +317,12 @@ export function AdminWorkspace({ auth }: { auth: AuthContext }) {
                   >
                     Submissions
                   </Link>
+                  <Link
+                    href={`/admin/institutions/${inst.id}/batches`}
+                    className="rounded border border-slate-300 px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Batches
+                  </Link>
                 </div>
               </li>
             ))}
@@ -377,21 +402,19 @@ export function AdminWorkspace({ auth }: { auth: AuthContext }) {
                     {a.memberships
                       .map(
                         (m) =>
-                          `${m.role} -> ${
-                            m.institution?.name ?? m.client?.name ?? m.scopeType
+                          `${m.role} -> ${m.institution?.name ?? m.client?.name ?? m.scopeType
                           }`
                       )
                       .join("; ")}
                   </td>
                   <td className="py-2 pr-4">
                     <span
-                      className={`rounded px-2 py-0.5 text-xs font-medium ${
-                        a.status === "ACTIVE"
-                          ? "bg-emerald-50 text-emerald-700"
-                          : a.status === "SUSPENDED"
+                      className={`rounded px-2 py-0.5 text-xs font-medium ${a.status === "ACTIVE"
+                        ? "bg-emerald-50 text-emerald-700"
+                        : a.status === "SUSPENDED"
                           ? "bg-red-50 text-red-700"
                           : "bg-amber-50 text-amber-700"
-                      }`}
+                        }`}
                     >
                       {a.status}
                     </span>
@@ -481,11 +504,10 @@ export function AdminWorkspace({ auth }: { auth: AuthContext }) {
                 )}
               </div>
               <span
-                className={`rounded px-1.5 py-0.5 font-medium ${
-                  ev.outcome === "DENIED"
-                    ? "bg-red-50 text-red-700"
-                    : "bg-slate-100 text-slate-700"
-                }`}
+                className={`rounded px-1.5 py-0.5 font-medium ${ev.outcome === "DENIED"
+                  ? "bg-red-50 text-red-700"
+                  : "bg-slate-100 text-slate-700"
+                  }`}
               >
                 {ev.outcome}
               </span>

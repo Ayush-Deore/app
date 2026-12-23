@@ -60,18 +60,18 @@
 - [x] **Slice 4a:** Private photo upload with magic-byte check (JPEG/PNG/WebP), **capped at 2 MB** client & server, stored outside `public/`
 - [x] **Slice 4a:** Authorized admin submissions inbox (`/admin/institutions/[institutionId]/submissions`) with private photo previews
 
-## §6.6 Review & Approval (P0) — **Slice 5 & 6**
-- [ ] Full `SubmissionStatus` state machine (`school_review`, `correction_requested`, `school_approved`, `manufacturer_review`, `manufacturer_approved`, `rejected`, `production_locked`)
-- [ ] `ApprovalEvent` audit table (actor, timestamp, decision, reason, revision reviewed)
-- [ ] Correction request issuing one-time resubmission link -> immutable revision `#N+1`
-- [ ] Link unassociated `GROUP` submission to canonical `Student` (no silent merge)
-- [ ] Manufacturer final review queue (`/admin/manufacturer/review`)
+## §6.6 Review & Approval (P0) — **Slices 5 & 6**
+- [x] Full `SubmissionStatus` state machine (`school_review`, `correction_requested`, `school_approved`, `manufacturer_review`, `manufacturer_approved`, `rejected`, `production_locked`)
+- [x] `ApprovalEvent` audit table (actor, timestamp, decision, reason, revision reviewed)
+- [x] Correction request issuing one-time resubmission link -> immutable revision `#N+1`
+- [x] Link unassociated `GROUP` submission to canonical `Student` (no silent merge)
+- [x] Manufacturer final review queue (`/admin/manufacturer/review`) — returns go to `SCHOOL_REVIEW` only
 
 ## §6.7 Production Batches & Exports (P0) — **Slice 6**
-- [ ] `ProductionBatch` & `ProductionBatchItem` (`MANUFACTURER_APPROVED` only; duplicate prevention)
-- [ ] Configurable Excel workbook export (`.xlsx`)
-- [ ] Private Photo `.zip` package + `manifest.csv` linking rows to filenames
-- [ ] Background job status tracking (`ExportJob`) and authorized private downloads
+- [x] `ProductionBatch` & `ProductionBatchItem` (`MANUFACTURER_APPROVED` only; duplicate prevention via `@unique submissionId`)
+- [x] Manufacturer-controlled Excel workbook export (`.xlsx`)
+- [x] Private Photo `.zip` package (`<studentId>.<ext>`) + `manifest.csv` linking rows to filenames
+- [x] Export job status tracking (`ExportJob`) and authorized private downloads (`Cache-Control: private, no-store`)
 
 ## §6.8 Audit & Notifications (P0 baseline)
 - [x] `AuditLog` written for auth, org, admin, imports, forms, assignments, links, submissions, and denied cross-tenant checks
@@ -87,10 +87,10 @@
 | 2 | Re-import reconciliation without silent overwrite | [x] | Unit tested + API/UI implemented |
 | 3 | Group link new-student submission awaits validation | [~] | Submission saves unlinked (`studentId: null`); school linking UI in Slice 5 |
 | 4 | Individual link bound to intended student & version | [x] | Unit tested + API/UI implemented |
-| 5 | Resubmit after correction keeps prior revision | [ ] | Slice 5 |
-| 6 | School approval moves to manufacturer review | [ ] | Slice 5 |
-| 7 | Manufacturer approval enables production batch | [ ] | Slice 6 |
-| 8 | Batch export: workbook + photo manifest aligned | [ ] | Slice 6 |
+| 5 | Resubmit after correction keeps prior revision | [x] | Implemented (immutable revision `#N+1`) |
+| 6 | School approval moves to manufacturer review | [x] | Unit tested + API/UI implemented |
+| 7 | Manufacturer approval enables production batch | [x] | Unit tested + API/UI implemented |
+| 8 | Batch export: workbook + photo manifest aligned | [x] | Unit tested (`packager.test.ts`) + API/UI implemented |
 | 9 | Cross-tenant URL/ID access denied + audited | [~] | Unit tested + enforced in `requireAuthorizedScope`; needs HTTP integration test |
 | 10 | Suspending admin revokes active sessions | [x] | Implemented (`revokeAllUserSessions`) + checks `UserStatus.ACTIVE` |
 | 11 | Published form version stays immutable | [x] | API enforces `409 Conflict` + unit tests for lock rules |
@@ -100,8 +100,8 @@
 
 ## Automated Verification Baseline
 - `pnpm typecheck`: passed
-- `pnpm test`: 5 files, **26/26** tests passed
-- `pnpm lint`: passed (0 errors; 3 `@next/next/no-img-element` warnings on local blob/API previews)
+- `pnpm test`: 7 files, **35/35** tests passed
+- `pnpm lint`: passed (0 errors; 4 `@next/next/no-img-element` warnings on local blob/API previews)
 - `pnpm build`: passed
 
 ---

@@ -40,6 +40,10 @@
 - **Unlinked Group Submissions:** School staff can explicitly create a canonical `Student` (or link an existing one) for unassociated `GROUP` submissions (`/api/institutions/[institutionId]/submissions/[submissionId]/link-student`).
 - **Approval Audit Trail:** Records `ApprovalEvent` (actor, stage, decision, comments, flaggedFields, revisionId) plus `AuditLog` events.
 
+### Slice 6 — Manufacturer Final Review, Production Batches & Exports (Code Complete; Migration Pending Docker)
+- **Manufacturer Review Queue (`/admin/manufacturer/review`):** Cross-institution review queue (`submission.approve_manufacturer`) to `APPROVE` (`-> MANUFACTURER_APPROVED`), `REQUEST_CORRECTION` (returns to `SCHOOL_REVIEW` only), or `REJECT` with `ApprovalEvent` + `AuditLog`.
+- **Production Batches (`/admin/institutions/[institutionId]/batches`):** Locks only unbatched `MANUFACTURER_APPROVED` submissions into a `ProductionBatch` (`-> PRODUCTION_LOCKED`); unique `ProductionBatchItem.submissionId` prevents duplicate inclusion.
+- **Manufacturer-Controlled Exports (`src/lib/exports/packager.ts`):** Generates private `.xlsx` workbook (`exceljs`), `.zip` photo package (`jszip`, `<studentId>.<ext>` naming with `submissionId` fallback), and `manifest.csv` into `./storage/private/exports/...`, tracking `ExportJob` status and streaming authorized downloads (`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`).
+
 ## Planned Capability Roadmap
-- **Slice 6 (Release 3a — Next):** Manufacturer final review, production batches, Excel + Photo ZIP export with manifest (`<studentId>.<ext>`).
-- **Slice 7 (Release 3b):** Full audit log coverage, operational monitoring, Owner MFA enrollment, 10k-record verification & 70k load-test plan.
+- **Slice 7 (Release 3b — Next):** Owner MFA enrollment, dashboard metrics & client suspend UI, academic hierarchy UI, manual import-mapping & draft-field edit UIs, full audit log filtering, HTTP cross-tenant integration tests, 10k-record verification & 70k load-test plan.

@@ -3,7 +3,7 @@
 > Concise handoff log for the next model session. Keep entries short, factual, and complete enough to resume without re-discovery.
 
 ## Current State
-- **Workspace:** `c:\AyushDD\layersdeep\Avra\app` (git initialized; Next.js 15.5 App Router + TypeScript + Tailwind v4 + Prisma 6.19 + ExcelJS 4.4 + QRCode 1.5 + Vitest 3 + Zod 3 + `pnpm` 10).
+- **Workspace:** `c:\AyushDD\layersdeep\Avra\app` (git initialized; Next.js 15.5 App Router + TypeScript + Tailwind v4 + Prisma 6.19 + ExcelJS 4.4 + JSZip 3.10 + QRCode 1.5 + Vitest 3 + Zod 3 + `pnpm` 10).
 - **PRD Source of Truth:** `Layersdeep_PRD_Gemini_Antigravity.md` (follow §1 agent rules, §12 open decisions, and build one vertical slice at a time).
 - **Database:** PostgreSQL 16 via `docker-compose.yml` mapped to **`localhost:5433`** (`layersdeep_postgres`; port 5433 avoids collision with host Postgres on 5432). Credentials live in `.env` (see `.env.example`).
   - Applied/generated migrations: `20261222131634_init_slice_1`, `20261222133214_add_slice_2_registry_imports`, `20261222162859_add_slice_3_forms`, `20261222170655_add_slice_3_4_forms_links_submissions`.
@@ -47,9 +47,19 @@
   - APIs: `/api/institutions/[institutionId]/submissions/[submissionId]/review`, `/api/institutions/[institutionId]/submissions/[submissionId]/link-student`, updated `/api/public/submissions/[token]` (correction resubmissions create immutable revision `#N+1`)
   - UI: updated `src/components/SubmissionsInboxWorkspace.tsx` (revision switcher, link-to-student panel, school review actions, approval history) and `src/components/PublicSubmissionForm.tsx` (correction banner)
 
+- **Slice 6 (Manufacturer Review / Production Batches / Exports):**
+  - Models: `ProductionBatchStatus`, `ExportJobStatus`, `ProductionBatch`, `ProductionBatchItem` (unique `submissionId`), `ExportJob`
+  - Libs: `src/lib/exports/packager.ts` (`validateBatchEligibility`, `buildExportColumns`, `buildPhotoFileName`, `buildManifestCsv`, `packageProductionExport` via `exceljs` + `jszip`)
+  - APIs: `/api/manufacturer/review-queue`, `/api/manufacturer/submissions/[submissionId]/review`, `/api/institutions/[institutionId]/batches`, `/api/institutions/[institutionId]/exports`, `/api/institutions/[institutionId]/exports/[exportId]/download`
+  - UI: `/admin/manufacturer/review` (`src/components/ManufacturerReviewWorkspace.tsx`), `/admin/institutions/[institutionId]/batches` (`src/components/ProductionBatchesWorkspace.tsx`), linked from `AdminWorkspace.tsx`
+
 ## Verification Baseline
-- `pnpm test` (`vitest run`): 6 files, **30/30 passed** (including `workflow.test.ts`)
-- **Pending after stopping `pnpm dev` (DLL locked during `prisma generate`):** Run `pnpm exec prisma generate` -> `pnpm exec prisma migrate dev --name add_slice_5_review_workflow` -> `pnpm typecheck` -> `pnpm lint` -> `pnpm build`.
+- `pnpm exec prisma generate`: passed (Prisma Client v6.19.3)
+- `pnpm typecheck` (`tsc --noEmit`): passed
+- `pnpm test` (`vitest run`): 7 files, **35/35 passed** (`authorize`, `crypto`, `reconcile`, `schema`, `submissions`, `workflow`, `packager`)
+- `pnpm lint` (`next lint`): passed (0 errors; 4 `@next/next/no-img-element` warnings on local blob/API previews)
+- `pnpm build` (`next build`): passed (all routes compiled)
+- **Pending DB migration (run once Docker Desktop is up):** `docker compose up -d` -> `pnpm exec prisma migrate dev --name add_slice_5_6_review_batches_exports`
 
 ## Known Deferred Gaps
 - Academic hierarchy UI (API exists at `/api/orgs/institutions/[institutionId]/academic`, not yet wired into `/admin`).
@@ -63,8 +73,8 @@
 - **Photo ZIP naming (Slice 6):** `<studentId>.<ext>` mapped in `manifest.csv`.
 
 ## Next Slice & Open Decisions (§12)
-- **Next:** **Slice 5 (Release 2c — PRD §5.3, §6.6, Scenarios #5, #6):** Submission revisions, correction requests (issuing secure resubmission links), linking unassociated `GROUP` submissions to canonical students, and school review/approval state machine (`submitted -> school_review -> correction_requested | school_approved`).
-- **Open §12 Decisions:** Manufacturer return-to-parent vs. school-only (Slice 5/6), client export layout customization (Slice 6), photo crop/background/naming specs, retention/deletion policy, email/SMS provider.
+- **Next:** **Slice 7 (Release 3b — Hardening & Readiness):** Owner TOTP MFA, academic hierarchy UI, owner dashboard metrics & client suspend/reactivate UI, manual column-mapping & draft-field edit UIs, cross-tenant HTTP integration tests (Scenarios #9/#10), 10k-record benchmark & 70k load-test plan.
+- **Open §12 Decisions:** Photo crop/background specs, retention/deletion policy, email/SMS provider, hosting/cloud region.
 
 ## Change Log
 - **2026-12-22 (Slice 1):** Scaffolded Next.js/Prisma/Postgres (5433), implemented auth/RBAC/org/admin APIs & UI.
@@ -73,3 +83,4 @@
 - **2026-12-22 (Slice 4):** Added `qrcode`, SubmissionLink/Submission/SubmissionRevision/MediaAsset models, private storage adapter, magic-byte photo validation, hashed link lifecycle + QR SVG generation, mobile-first `/submit/[token]` portal, and authorized media streaming.
 - **2026-12-22 (Slice 4a):** Capped photo uploads at 2 MB (client + server), added dual-mode bulk unique link generation (Mode 1 contact CSV/XLSX + Mode 2 existing roster -> downloadable CSV), and built the stored-submissions API & `/admin/institutions/[institutionId]/submissions` viewer with private photo previews. Verified `typecheck`, `test` (26/26), `lint`, and `build`.
 - **2026-12-23 (Slice 5):** Locked 3 §12 decisions (return to school only, manufacturer-controlled exports, `<studentId>.<ext>` photo naming), added `ApprovalEvent` + full `SubmissionStatus` state machine + `correctionSubmissionId`, implemented `workflow.ts`, school review & link-student APIs, revision `#N+1` correction resubmissions, and updated inbox/portal UIs. `pnpm test` 30/30 passed; `prisma generate`/`migrate`/`typecheck`/`build` pending stopping running `pnpm dev` (DLL lock).
+- **2026-12-23 (Slice 6):** Installed `jszip`, added `ProductionBatch`/`ProductionBatchItem`/`ExportJob` models, implemented `src/lib/exports/packager.ts` (`.xlsx` + `.zip` with `<studentId>.<ext>` + `manifest.csv`), built manufacturer review queue/decision APIs & UI (`/admin/manufacturer/review`), batch locking & export/download APIs & UI (`/admin/institutions/[institutionId]/batches`). Verified `prisma generate`, `typecheck`, `test` (35/35), `lint`, and `build`.

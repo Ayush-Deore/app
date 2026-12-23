@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { ScopeType } from "@prisma/client";
 import { db } from "@/lib/db";
 import { getCurrentAuth } from "@/lib/auth/session";
-import { CAPABILITIES } from "@/lib/auth/capabilities";
+import { CAPABILITIES, hasCapability } from "@/lib/auth/capabilities";
 import { requireAuthorizedScope } from "@/lib/auth/authorize";
 import { SubmissionsInboxWorkspace } from "@/components/SubmissionsInboxWorkspace";
 
@@ -25,6 +25,14 @@ export default async function InstitutionSubmissionsPage(context: {
     institutionId: institution.id,
   });
 
+  const canManufacturerApprove = auth.memberships.some((m) =>
+    hasCapability(
+      m.role,
+      m.capabilities,
+      CAPABILITIES.SUBMISSION_APPROVE_MANUFACTURER
+    )
+  );
+
   return (
     <SubmissionsInboxWorkspace
       institution={{
@@ -32,6 +40,7 @@ export default async function InstitutionSubmissionsPage(context: {
         name: institution.name,
         code: institution.code,
       }}
+      canManufacturerApprove={canManufacturerApprove}
     />
   );
 }

@@ -163,6 +163,8 @@ model Institution {
   submissionLinks SubmissionLink[]
   submissions     Submission[]
   mediaAssets     MediaAsset[]
+  productionBatches ProductionBatch[]
+  exportJobs        ExportJob[]
 
   @@unique([clientId, code])
   @@index([manufacturerId, clientId, status])
@@ -183,6 +185,7 @@ model AcademicYear {
   enrollments   Enrollment[]
   importBatches ImportBatch[]
   formAssignments FormAssignment[]
+  productionBatches ProductionBatch[]
 
   @@unique([institutionId, name])
   @@index([institutionId, isCurrent])
@@ -324,6 +327,7 @@ model Student {
   fieldChanges    StudentFieldChange[]
   submissionLinks SubmissionLink[]
   submissions     Submission[]
+  batchItems      ProductionBatchItem[]
 
   @@unique([institutionId, admissionNumber])
   @@index([institutionId, fullName])
@@ -609,6 +613,7 @@ model Submission {
   revisions         SubmissionRevision[]
   approvalEvents    ApprovalEvent[]
   correctionLinks   SubmissionLink[]      @relation("CorrectionLinks")
+  batchItem         ProductionBatchItem?
 
   @@index([institutionId, status])
   @@index([linkId])
@@ -665,5 +670,79 @@ model MediaAsset {
   @@index([institutionId, createdAt])
   @@index([submissionRevisionId])
   @@index([uploadedViaLinkId])
+}
+
+enum ProductionBatchStatus {
+  OPEN
+  LOCKED
+  EXPORTED
+}
+
+enum ExportJobStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model ProductionBatch {
+  id              String                @id @default(cuid())
+  institutionId   String
+  academicYearId  String
+  name            String
+  status          ProductionBatchStatus @default(LOCKED)
+  createdByUserId String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  institution  Institution           @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  academicYear AcademicYear          @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  items        ProductionBatchItem[]
+  exportJobs   ExportJob[]
+
+  @@index([institutionId, status])
+  @@index([academicYearId])
+}
+
+model ProductionBatchItem {
+  id                 String   @id @default(cuid())
+  batchId            String
+  submissionId       String   @unique
+  approvedRevisionId String
+  studentId          String?
+  createdAt          DateTime @default(now())
+
+  batch      ProductionBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  submission Submission      @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  student    Student?        @relation(fields: [studentId], references: [id], onDelete: SetNull)
+
+  @@index([batchId])
+  @@index([studentId])
+}
+
+model ExportJob {
+  id                String          @id @default(cuid())
+  institutionId     String
+  batchId           String?
+  requestedByUserId String
+  status            ExportJobStatus @default(QUEUED)
+  filters           Json?
+  columnOrder       Json?
+  rowCount          Int             @default(0)
+  photoCount        Int             @default(0)
+  workbookKey       String?
+  photoZipKey       String?
+  manifestKey       String?
+  errorMessage      String?
+  completedAt       DateTime?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  institution Institution      @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  batch       ProductionBatch? @relation(fields: [batchId], references: [id], onDelete: SetNull)
+
+  @@index([institutionId, createdAt])
+  @@index([batchId])
+  @@index([status])
 }
 

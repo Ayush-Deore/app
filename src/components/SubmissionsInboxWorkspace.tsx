@@ -49,8 +49,10 @@ interface SubmissionItem {
 
 export function SubmissionsInboxWorkspace({
   institution,
+  canManufacturerApprove = false,
 }: {
   institution: { id: string; name: string; code: string };
+  canManufacturerApprove?: boolean;
 }) {
   const [submissions, setSubmissions] = useState<SubmissionItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -184,6 +186,46 @@ export function SubmissionsInboxWorkspace({
     }
   }
 
+  async function handleManufacturerReview(
+    decision: "APPROVE" | "REQUEST_CORRECTION" | "REJECT"
+  ) {
+    if (!selected) return;
+    setError(null);
+    setNotice(null);
+    setBusy(true);
+    try {
+      const res = await fetch(
+        `/api/manufacturer/submissions/${selected.id}/review`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            decision,
+            comments: comments.trim() || null,
+            flaggedFields,
+          }),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Manufacturer review action failed");
+        return;
+      }
+      setNotice(
+        decision === "REQUEST_CORRECTION"
+          ? "Returned submission to SCHOOL_REVIEW."
+          : `Submission updated to ${data.submission.status}.`
+      );
+      setComments("");
+      setFlaggedFields([]);
+      await loadSubmissions();
+    } catch {
+      setError("Network error during manufacturer review");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function toggleFlagged(fieldKey: string) {
     setFlaggedFields((prev) =>
       prev.includes(fieldKey)
@@ -266,9 +308,8 @@ export function SubmissionsInboxWorkspace({
                         setFlaggedFields([]);
                         setComments("");
                       }}
-                      className={`w-full rounded px-2 py-2.5 text-left text-sm transition ${
-                        isActive ? "bg-slate-100" : "hover:bg-slate-50"
-                      }`}
+                      className={`w-full rounded px-2 py-2.5 text-left text-sm transition ${isActive ? "bg-slate-100" : "hover:bg-slate-50"
+                        }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate font-medium text-slate-900">
@@ -359,8 +400,8 @@ export function SubmissionsInboxWorkspace({
                     const media =
                       field.type === "image"
                         ? activeRevision.mediaAssets.find(
-                            (m) => m.fieldKey === field.key || m.id === value
-                          )
+                          (m) => m.fieldKey === field.key || m.id === value
+                        )
                         : null;
                     const isFlagged = flaggedFields.includes(field.key);
 
@@ -402,45 +443,116 @@ export function SubmissionsInboxWorkspace({
 
                 {(selected.status === "SUBMITTED" ||
                   selected.status === "SCHOOL_REVIEW") && (
-                  <div className="space-y-3 rounded-lg border border-slate-200 p-4">
-                    <h3 className="text-xs font-semibold uppercase text-slate-600">
-                      School Review Actions
-                    </h3>
-                    <textarea
-                      rows={2}
-                      placeholder="Review comments / correction reason (required when requesting correction)..."
-                      value={comments}
-                      onChange={(e) => setComments(e.target.value)}
-                      className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-sm"
-                    />
-                    <div className="flex flex-wrap gap-2">
-                      {selected.status === "SUBMITTED" && (
+                    <div className="space-y-3 rounded-lg border border-slate-200 p-4">
+                      <h3 className="text-xs font-semibold uppercase text-slate-600">
+                        School Review Actions
+                      </h3>
+                      <textarea
+                        rows={2}
+                        placeholder="Review comments / correction reason (required when requesting correction)..."
+                        value={comments}
+                        onChange={(e) => setComments(e.target.value)}
+                        className="w-full rounded border border-slate-300 px-2.5 py-1.5 text-sm"
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        {selected.status === "SUBMITTED" && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void handleReview("START_REVIEW")}
+                            className="rounded border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          >
+                            Start Review
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => void handleReview("START_REVIEW")}
-                          className="rounded border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          onClick={() => void handleReview("REQUEST_CORRECTION")}
+                          className="rounded border border-amber-600 px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-50"
                         >
-                          Start Review
+                          Request Correction (Send Link)
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleReview("REQUEST_CORRECTION")}
-                        className="rounded border border-amber-600 px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-50"
-                      >
-                        Request Correction (Send Link)
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleReview("APPROVE")}
-                        className="rounded bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
-                      >
-                        Approve for Manufacturer Review
-                      </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleReview("APPROVE")}
+                          className="rounded bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
+                        >
+                          Approve for Manufacturer Review
+                        </button>
+                      </div>
                     </div>
+                  )}
+
+                {selected.status === "MANUFACTURER_REVIEW" &&
+                  canManufacturerApprove && (
+                    <div className="space-y-3 rounded-lg border border-indigo-200 bg-indigo-50/40 p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-xs font-semibold uppercase text-indigo-900">
+                          Manufacturer Final Approval
+                        </h3>
+                        <Link
+                          href="/admin/manufacturer/review"
+                          className="text-xs font-medium text-indigo-700 underline"
+                        >
+                          Open Global Queue &rarr;
+                        </Link>
+                      </div>
+                      <textarea
+                        rows={2}
+                        placeholder="Manufacturer comments (required when returning to school)..."
+                        value={comments}
+                        onChange={(e) => setComments(e.target.value)}
+                        className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleManufacturerReview("APPROVE")
+                          }
+                          className="rounded bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                        >
+                          Approve for Production Batch
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleManufacturerReview("REQUEST_CORRECTION")
+                          }
+                          className="rounded border border-amber-600 bg-white px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+                        >
+                          Return to School
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void handleManufacturerReview("REJECT")
+                          }
+                          className="rounded border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                {selected.status === "MANUFACTURER_APPROVED" && (
+                  <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+                    <span>
+                      Approved for production. Ready to lock into a batch and
+                      export.
+                    </span>
+                    <Link
+                      href={`/admin/institutions/${institution.id}/batches`}
+                      className="rounded bg-emerald-700 px-3 py-1.5 font-medium text-white hover:bg-emerald-800"
+                    >
+                      Open Batches &amp; Exports &rarr;
+                    </Link>
                   </div>
                 )}
 
