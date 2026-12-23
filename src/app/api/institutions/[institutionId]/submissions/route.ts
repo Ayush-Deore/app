@@ -45,7 +45,19 @@ export async function GET(
     const submissions = await db.submission.findMany({
       where: {
         institutionId: institution.id,
-        ...(statusFilter ? { status: statusFilter as "SUBMITTED" } : {}),
+        ...(statusFilter
+          ? {
+              status: statusFilter as
+                | "SUBMITTED"
+                | "SCHOOL_REVIEW"
+                | "CORRECTION_REQUESTED"
+                | "SCHOOL_APPROVED"
+                | "MANUFACTURER_REVIEW"
+                | "MANUFACTURER_APPROVED"
+                | "REJECTED"
+                | "PRODUCTION_LOCKED",
+            }
+          : {}),
       },
       orderBy: { createdAt: "desc" },
       take: 100,
@@ -71,7 +83,6 @@ export async function GET(
         },
         revisions: {
           orderBy: { revisionNumber: "desc" },
-          take: 1,
           include: {
             mediaAssets: {
               select: {
@@ -83,6 +94,10 @@ export async function GET(
               },
             },
           },
+        },
+        approvalEvents: {
+          orderBy: { createdAt: "desc" },
+          take: 20,
         },
       },
     });

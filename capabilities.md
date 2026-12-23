@@ -34,7 +34,12 @@
 - **Stored Submissions Viewer:** Scoped list/detail APIs (`/api/institutions/[institutionId]/submissions{,/[submissionId]}`) and admin UI (`/admin/institutions/[institutionId]/submissions`) displaying immutable revision answers, version tags, and authorized private photo previews.
 - **Private Photo Storage & Serving:** Magic-byte validation (JPEG/PNG/WebP, **max 2 MB** client + server), private filesystem adapter (`./storage/private`, outside `public/`), and authorized streaming at `/api/institutions/[institutionId]/media/[mediaId]` with `Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`.
 
+### Slice 5 — Revisions, Correction Requests & School Review (Code Complete; Stop `pnpm dev` to Run Prisma Generate/Migrate)
+- **Explicit Workflow State Machine (`src/lib/submissions/workflow.ts`):** Enforces `SUBMITTED -> SCHOOL_REVIEW -> CORRECTION_REQUESTED | MANUFACTURER_REVIEW | REJECTED`, and manufacturer returns go to `SCHOOL_REVIEW` only (never directly to parents).
+- **Correction Requests & Immutable Revisions:** School can flag fields and request corrections with a reason, generating a one-time correction `SubmissionLink` (`correctionSubmissionId`). Submitting that link creates immutable `SubmissionRevision` `#N+1` on the existing submission while preserving all prior revisions.
+- **Unlinked Group Submissions:** School staff can explicitly create a canonical `Student` (or link an existing one) for unassociated `GROUP` submissions (`/api/institutions/[institutionId]/submissions/[submissionId]/link-student`).
+- **Approval Audit Trail:** Records `ApprovalEvent` (actor, stage, decision, comments, flaggedFields, revisionId) plus `AuditLog` events.
+
 ## Planned Capability Roadmap
-- **Slice 5 (Release 2c — Next):** Submission revisions, correction requests, linking unassociated `GROUP` submissions to canonical students, school review & approval.
-- **Slice 6 (Release 3a):** Manufacturer final review, production batches, Excel + Photo ZIP export with manifest.
+- **Slice 6 (Release 3a — Next):** Manufacturer final review, production batches, Excel + Photo ZIP export with manifest (`<studentId>.<ext>`).
 - **Slice 7 (Release 3b):** Full audit log coverage, operational monitoring, Owner MFA enrollment, 10k-record verification & 70k load-test plan.

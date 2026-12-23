@@ -538,33 +538,55 @@ enum SubmissionLinkStatus {
 
 enum SubmissionStatus {
   SUBMITTED
+  SCHOOL_REVIEW
+  CORRECTION_REQUESTED
+  SCHOOL_APPROVED
+  MANUFACTURER_REVIEW
+  MANUFACTURER_APPROVED
+  REJECTED
+  PRODUCTION_LOCKED
+}
+
+enum ApprovalStage {
+  SCHOOL
+  MANUFACTURER
+}
+
+enum ApprovalDecision {
+  START_REVIEW
+  REQUEST_CORRECTION
+  APPROVE
+  REJECT
 }
 
 model SubmissionLink {
-  id                  String               @id @default(cuid())
-  institutionId       String
-  assignmentVersionId String
-  studentId           String?
-  linkType            SubmissionLinkType
-  tokenHash           String               @unique
-  label               String
-  expiresAt           DateTime
-  revokedAt           DateTime?
-  maxSubmissions      Int                  @default(1)
-  submissionCount     Int                  @default(0)
-  status              SubmissionLinkStatus @default(ACTIVE)
-  createdByUserId     String?
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
+  id                     String               @id @default(cuid())
+  institutionId          String
+  assignmentVersionId    String
+  studentId              String?
+  correctionSubmissionId String?
+  linkType               SubmissionLinkType
+  tokenHash              String               @unique
+  label                  String
+  expiresAt              DateTime
+  revokedAt              DateTime?
+  maxSubmissions         Int                  @default(1)
+  submissionCount        Int                  @default(0)
+  status                 SubmissionLinkStatus @default(ACTIVE)
+  createdByUserId        String?
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
 
-  institution       Institution           @relation(fields: [institutionId], references: [id], onDelete: Cascade)
-  assignmentVersion FormAssignmentVersion @relation(fields: [assignmentVersionId], references: [id], onDelete: Restrict)
-  student           Student?              @relation(fields: [studentId], references: [id], onDelete: SetNull)
-  submissions       Submission[]
+  institution          Institution           @relation(fields: [institutionId], references: [id], onDelete: Cascade)
+  assignmentVersion    FormAssignmentVersion @relation(fields: [assignmentVersionId], references: [id], onDelete: Restrict)
+  student              Student?              @relation(fields: [studentId], references: [id], onDelete: SetNull)
+  correctionSubmission Submission?           @relation("CorrectionLinks", fields: [correctionSubmissionId], references: [id], onDelete: SetNull)
+  submissions          Submission[]
 
   @@index([institutionId, status])
   @@index([studentId])
   @@index([assignmentVersionId])
+  @@index([correctionSubmissionId])
 }
 
 model Submission {
@@ -585,10 +607,29 @@ model Submission {
   link              SubmissionLink        @relation(fields: [linkId], references: [id], onDelete: Restrict)
   student           Student?              @relation(fields: [studentId], references: [id], onDelete: SetNull)
   revisions         SubmissionRevision[]
+  approvalEvents    ApprovalEvent[]
+  correctionLinks   SubmissionLink[]      @relation("CorrectionLinks")
 
   @@index([institutionId, status])
   @@index([linkId])
   @@index([studentId])
+}
+
+model ApprovalEvent {
+  id            String           @id @default(cuid())
+  institutionId String
+  submissionId  String
+  revisionId    String
+  actorUserId   String
+  stage         ApprovalStage
+  decision      ApprovalDecision
+  comments      String?
+  flaggedFields String[]
+  createdAt     DateTime         @default(now())
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@index([institutionId, submissionId, createdAt])
 }
 
 model SubmissionRevision {

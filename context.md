@@ -6,9 +6,7 @@
 - **Workspace:** `c:\AyushDD\layersdeep\Avra\app` (git initialized; Next.js 15.5 App Router + TypeScript + Tailwind v4 + Prisma 6.19 + ExcelJS 4.4 + QRCode 1.5 + Vitest 3 + Zod 3 + `pnpm` 10).
 - **PRD Source of Truth:** `Layersdeep_PRD_Gemini_Antigravity.md` (follow §1 agent rules, §12 open decisions, and build one vertical slice at a time).
 - **Database:** PostgreSQL 16 via `docker-compose.yml` mapped to **`localhost:5433`** (`layersdeep_postgres`; port 5433 avoids collision with host Postgres on 5432). Credentials live in `.env` (see `.env.example`).
-  - Applied migrations: `20261222131634_init_slice_1`, `20261222133214_add_slice_2_registry_imports`.
-  - **Pending migration (Docker Desktop stopped during Slices 3–4):** Before DB tests/Slice 5 migration, run:
-    `docker compose up -d` -> `pnpm exec prisma migrate dev --name add_slice_3_4_forms_links_submissions`
+  - Applied/generated migrations: `20261222131634_init_slice_1`, `20261222133214_add_slice_2_registry_imports`, `20261222162859_add_slice_3_forms`, `20261222170655_add_slice_3_4_forms_links_submissions`.
 - **Local Launch:** `pnpm dev` -> `http://localhost:3000/login`.
 - **Seeded Synthetic Accounts (`prisma/seed.ts`, password `ChangeMe123!`):**
   - `owner@layersdeep.local` (`PLATFORM_OWNER`, `GLOBAL` scope)
@@ -43,17 +41,26 @@
   - APIs: `/api/institutions/[institutionId]/submission-links`, `/api/institutions/[institutionId]/submission-links/bulk` (Mode 1 contact CSV/XLSX + Mode 2 existing roster), `/api/institutions/[institutionId]/submission-links/[linkId]/revoke`, `/api/institutions/[institutionId]/submissions`, `/api/institutions/[institutionId]/submissions/[submissionId]`, `/api/institutions/[institutionId]/media/[mediaId]`, `/api/public/submissions/[token]`, `/api/public/submissions/[token]/media`
   - UI: `/admin/institutions/[institutionId]/links` (`src/components/SubmissionLinksWorkspace.tsx`), `/admin/institutions/[institutionId]/submissions` (`src/components/SubmissionsInboxWorkspace.tsx`), `/submit/[token]` (`src/components/PublicSubmissionForm.tsx`)
 
+- **Slice 5 (School Review / Corrections / Revisions):**
+  - Models: extended `SubmissionStatus` (`SCHOOL_REVIEW`, `CORRECTION_REQUESTED`, `SCHOOL_APPROVED`, `MANUFACTURER_REVIEW`, `MANUFACTURER_APPROVED`, `REJECTED`, `PRODUCTION_LOCKED`), `ApprovalStage`, `ApprovalDecision`, `ApprovalEvent`, `SubmissionLink.correctionSubmissionId`
+  - Libs: `src/lib/submissions/workflow.ts` (`resolveSubmissionTransition`, `canAcceptCorrectionResubmission`)
+  - APIs: `/api/institutions/[institutionId]/submissions/[submissionId]/review`, `/api/institutions/[institutionId]/submissions/[submissionId]/link-student`, updated `/api/public/submissions/[token]` (correction resubmissions create immutable revision `#N+1`)
+  - UI: updated `src/components/SubmissionsInboxWorkspace.tsx` (revision switcher, link-to-student panel, school review actions, approval history) and `src/components/PublicSubmissionForm.tsx` (correction banner)
+
 ## Verification Baseline
-- `pnpm typecheck` (`tsc --noEmit`): passed
-- `pnpm test` (`vitest run`): 5 files, 26/26 passed (`authorize`, `crypto`, `reconcile`, `schema`, `submissions`)
-- `pnpm lint` (`next lint`): passed (0 errors; 3 `@next/next/no-img-element` warnings on local blob/API previews)
-- `pnpm build` (`next build`): passed (all routes compiled)
+- `pnpm test` (`vitest run`): 6 files, **30/30 passed** (including `workflow.test.ts`)
+- **Pending after stopping `pnpm dev` (DLL locked during `prisma generate`):** Run `pnpm exec prisma generate` -> `pnpm exec prisma migrate dev --name add_slice_5_review_workflow` -> `pnpm typecheck` -> `pnpm lint` -> `pnpm build`.
 
 ## Known Deferred Gaps
 - Academic hierarchy UI (API exists at `/api/orgs/institutions/[institutionId]/academic`, not yet wired into `/admin`).
 - Owner TOTP MFA enrollment UI (`User.mfaEnabled` column exists).
 - End-to-end HTTP integration tests and live browser walkthroughs against Postgres not yet added.
 - Production rate limiting for public `GROUP` links (currently cap + expiry + revocation).
+
+## Confirmed §12 Decisions (Locked 2026-12-23)
+- **Manufacturer return policy:** Return to **school only**, then school has the option to forward to parents for corrections.
+- **Export layout ownership (Slice 6):** **Manufacturer-controlled**.
+- **Photo ZIP naming (Slice 6):** `<studentId>.<ext>` mapped in `manifest.csv`.
 
 ## Next Slice & Open Decisions (§12)
 - **Next:** **Slice 5 (Release 2c — PRD §5.3, §6.6, Scenarios #5, #6):** Submission revisions, correction requests (issuing secure resubmission links), linking unassociated `GROUP` submissions to canonical students, and school review/approval state machine (`submitted -> school_review -> correction_requested | school_approved`).
@@ -65,3 +72,4 @@
 - **2026-12-22 (Slice 3):** Added FormFieldLibrary/FormTemplate/FormTemplateVersion/FormAssignment/FormAssignmentVersion models, lock/validation engine, template/assignment APIs & UIs.
 - **2026-12-22 (Slice 4):** Added `qrcode`, SubmissionLink/Submission/SubmissionRevision/MediaAsset models, private storage adapter, magic-byte photo validation, hashed link lifecycle + QR SVG generation, mobile-first `/submit/[token]` portal, and authorized media streaming.
 - **2026-12-22 (Slice 4a):** Capped photo uploads at 2 MB (client + server), added dual-mode bulk unique link generation (Mode 1 contact CSV/XLSX + Mode 2 existing roster -> downloadable CSV), and built the stored-submissions API & `/admin/institutions/[institutionId]/submissions` viewer with private photo previews. Verified `typecheck`, `test` (26/26), `lint`, and `build`.
+- **2026-12-23 (Slice 5):** Locked 3 §12 decisions (return to school only, manufacturer-controlled exports, `<studentId>.<ext>` photo naming), added `ApprovalEvent` + full `SubmissionStatus` state machine + `correctionSubmissionId`, implemented `workflow.ts`, school review & link-student APIs, revision `#N+1` correction resubmissions, and updated inbox/portal UIs. `pnpm test` 30/30 passed; `prisma generate`/`migrate`/`typecheck`/`build` pending stopping running `pnpm dev` (DLL lock).

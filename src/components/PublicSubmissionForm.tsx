@@ -8,7 +8,14 @@ interface PublicFormPayload {
     label: string;
     linkType: "INDIVIDUAL" | "GROUP";
     expiresAt: string;
+    isCorrection?: boolean;
   };
+  correction?: {
+    submissionId: string;
+    previousRevisionNumber: number;
+    comments: string | null;
+    flaggedFields: string[];
+  } | null;
   institution: {
     id: string;
     name: string;
@@ -224,6 +231,18 @@ export function PublicSubmissionForm({ token }: { token: string }) {
             {payload.form.templateVersionNumber}
           </p>
         </header>
+
+        {payload.correction && (
+          <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <p className="font-semibold">
+              Correction Requested (updating revision #
+              {payload.correction.previousRevisionNumber})
+            </p>
+            {payload.correction.comments && (
+              <p className="mt-1">{payload.correction.comments}</p>
+            )}
+          </div>
+        )}
 
         {fatalError && (
           <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">

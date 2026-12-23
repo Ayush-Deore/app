@@ -16,6 +16,7 @@ import {
   buildSafePrefillAnswers,
   evaluateSubmissionLinkEligibility,
 } from "@/lib/submissions/links";
+import { canAcceptCorrectionResubmission } from "@/lib/submissions/workflow";
 import { recordAuditEvent } from "@/lib/audit";
 import { handleApiError } from "@/lib/http";
 
@@ -46,6 +47,12 @@ export async function GET(
             guardianEmail: true,
             bloodGroup: true,
             address: true,
+          },
+        },
+        correctionSubmission: {
+          include: {
+            revisions: { orderBy: { revisionNumber: "desc" }, take: 1 },
+            approvalEvents: { orderBy: { createdAt: "desc" }, take: 1 },
           },
         },
         assignmentVersion: {
@@ -80,14 +87,27 @@ export async function GET(
 
     const effectiveFields = link.assignmentVersion
       .effectiveFields as unknown as FormFieldDefinition[];
-    const prefillAnswers = buildSafePrefillAnswers(link.linkType, link.student);
+    const correctionRev = link.correctionSubmission?.revisions[0] ?? null;
+    const correctionEvent = link.correctionSubmission?.approvalEvents[0] ?? null;
+    const prefillAnswers = correctionRev
+      ? (correctionRev.answers as Record<string, unknown>)
+      : buildSafePrefillAnswers(link.linkType, link.student);
 
     return NextResponse.json({
       link: {
         label: link.label,
         linkType: link.linkType,
         expiresAt: link.expiresAt,
+        isCorrection: Boolean(link.correctionSubmissionId),
       },
+      correction: link.correctionSubmission
+        ? {
+            submissionId: link.correctionSubmission.id,
+            previousRevisionNumber: correctionRev?.revisionNumber ?? 1,
+            comments: correctionEvent?.comments ?? null,
+            flaggedFields: correctionEvent?.flaggedFields ?? [],
+          }
+        : null,
       institution: link.institution,
       form: {
         assignmentName: link.assignmentVersion.assignment.name,
@@ -185,6 +205,57 @@ export async function POST(
         return { error: recheck.message, status: recheck.status } as const;
       }
 
+      // Correction resubmission: create immutable Revision #N+1 on existing submission
+      if (freshLink.correctionSubmissionId) {
+        const existingSub = await tx.submission.findUnique({
+          where: { id: freshLink.correctionSubmissionId },
+        });
+        if (!existingSub || !canAcceptCorrectionResubmission(existingSub.status)) {
+          return {
+            error: "This submission is no longer awaiting corrections.",
+            status: 409,
+          } as const;
+        }
+        const nextRevNum = existingSub.currentRevisionNumber + 1;
+        const revision = await tx.submissionRevision.create({
+          data: {
+            submissionId: existingSub.id,
+            revisionNumber: nextRevNum,
+            answers: body.answers as Prisma.InputJsonValue,
+            submittedViaLinkId: freshLink.id,
+          },
+        });
+        if (referencedMediaIds.length > 0) {
+          await tx.mediaAsset.updateMany({
+            where: {
+              id: { in: referencedMediaIds },
+              institutionId: freshLink.institutionId,
+              uploadedViaLinkId: freshLink.id,
+            },
+            data: { submissionRevisionId: revision.id },
+          });
+        }
+        const submission = await tx.submission.update({
+          where: { id: existingSub.id },
+          data: {
+            status: SubmissionStatus.SUBMITTED,
+            currentRevisionNumber: nextRevNum,
+          },
+        });
+        const nextCount = freshLink.submissionCount + 1;
+        await tx.submissionLink.update({
+          where: { id: freshLink.id },
+          data: {
+            submissionCount: nextCount,
+            status:
+              nextCount >= freshLink.maxSubmissions
+                ? SubmissionLinkStatus.EXHAUSTED
+                : freshLink.status,
+          },
+        });
+        return { submission, revision, isCorrection: true } as const;
+      }
+
       const submission = await tx.submission.create({
         data: {
           institutionId: freshLink.institutionId,
@@ -229,7 +300,7 @@ export async function POST(
         },
       });
 
-      return { submission, revision } as const;
+      return { submission, revision, isCorrection: false } as const;
     });
 
     if ("error" in result) {
@@ -244,20 +315,22 @@ export async function POST(
       scopeId: link.institutionId,
       entityType: "submission",
       entityId: result.submission.id,
-      action: "submission.created",
+      action: result.isCorrection
+        ? "submission.resubmitted"
+        : "submission.created",
       metadata: {
         linkId: link.id,
         linkType: link.linkType,
         templateVersionId: link.assignmentVersion.templateVersionId,
         assignmentVersionId: link.assignmentVersionId,
-        revisionNumber: 1,
+        revisionNumber: result.revision?.revisionNumber ?? 1,
       },
     });
 
     return NextResponse.json(
       {
         submissionId: result.submission.id,
-        revisionNumber: 1,
+        revisionNumber: result.revision?.revisionNumber ?? 1,
         submittedAt: result.revision?.createdAt,
       },
       { status: 201 }
